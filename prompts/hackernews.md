@@ -136,8 +136,23 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         - HTTP 200 かつ本文（`og:description` ではなく段落から得たもの）が空でなければ**取得成功**として扱い、2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップして要約に進む
         - 上記を満たさない場合（HTTP 200 以外、タイムアウト、本文が空）は失敗として扱い、**2.（servo-fetch）は実行せず**直ちに 3.（Wayback Machine フォールバック）に進み、以降は通常どおり 4. → 5. の順で処理する。`og:description` しか得られなかった場合は、Wayback 等でも本文が得られなかったときの補助材料として使ってよい
         - cnbc.com は既知スキップドメインリストには追加しない（上記 curl で取得できるため）
-      - **HTTP 4xx / 5xx（402, 403, 404, 406, 429, 451 等すべて）/ paywall / 認証必須 / タイムアウト / SSL・TLS 接続エラー等で明示的に失敗した場合**は 3.（Wayback Machine フォールバック）に進む
-        - ステータスコードが明示的に返った時点で「取得失敗」と確定させ、同じ URL へのリトライや別ツール（curl / servo-fetch）での再取得は行わず、直ちに 3. に進むこと（429 のようなレートリミットも、待機・リトライせずフォールバックする）
+      - **HTTP 4xx / 5xx（402, 403, 404, 406, 429, 451 等すべて）/ paywall / 認証必須 / タイムアウト / SSL・TLS 接続エラー等で明示的に失敗した場合**は 3.（Wayback Machine フォールバック）に進む（WebFetch の 403 だけは、下記の curl 再試行を1回挟んでから進む）
+        - ステータスコードが明示的に返った時点で「取得失敗」と確定させ、同じ URL へのリトライや別ツール（curl / servo-fetch）での再取得は行わず、直ちに 3. に進むこと（429 のようなレートリミットも、待機・リトライせずフォールバックする）。**唯一の例外は次の「WebFetch が HTTP 403 を返した場合の curl 再試行」**
+        - **例外: WebFetch が HTTP 403 を返した場合に限り、3. に進む前にブラウザの User-Agent を付けた curl で同じ URL を1回だけ再取得する。** WebFetch 固有のリクエストだけを弾くサイトがあり、その場合は curl なら HTTP 200 で本文が返る（0xcc.io・nobelprize.org で実測済み）。対象は WebFetch の 403 のみで、403 以外のステータス・タイムアウト・TLS エラーや、上の個別手順の中で curl を使った結果の 403 には適用しない。待機やリトライの繰り返しはしない
+          ```
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+          curl -sSL --max-time 30 -A "$UA" -w "%{http_code}\n" "<元URL>" -o /tmp/retry403.html
+          python3 -I -c '
+          import re, html
+          s = open("/tmp/retry403.html", encoding="utf-8", errors="replace").read()
+          s = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", s)
+          t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+          print(len(t)); print(t[:3000])
+          '
+          ```
+          - HTTP 200 で、本文相当のテキストが 500 文字以上あり、下記の「ボット検証ページ」「取得内容不一致」のどちらにも当たらなければ**取得成功**として扱う。2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップし、冒頭約3000文字を要約の材料にする
+          - それ以外（HTTP 200 以外、タイムアウト、500 文字未満、ボット検証ページ、内容不一致）はすべて失敗として扱い、**2.（servo-fetch）は実行せず**直ちに 3.（Wayback Machine フォールバック）に進む。以降は通常どおり 4. → 5. の順で処理する
+          - この再試行で取得できたドメインは既知スキップドメインリストに追加しない。curl でも 403 になるドメインであっても、追加するのは繰り返し観測された場合だけにする（既存の方針どおり）
         - **SSL/TLS 接続エラーも同様に「取得失敗」として直ちに 3. に進む。** 具体的には `self signed certificate` / `unable to verify the first certificate` / `ERR_TLS_CERT_ALTNAME_INVALID` / `Hostname/IP does not match certificate's altnames` / `certificate has expired` / `WRONG_VERSION_NUMBER` / `unknown certificate verification error` などのメッセージで現れる。TLS ハンドシェイクの段階で接続が終了しておりサーバー本文は一切得られないため、同じ URL へのリトライや curl / servo-fetch での再取得をしても結果は変わらない
           - **証明書検証を無効化する回避策（`curl -k` / `--insecure` / `NODE_TLS_REJECT_UNAUTHORIZED=0` 等）は使用禁止。** 検証を切って取得を試みてはならない。証明書が壊れているサイトの本文は 3. 以降のフォールバックで代替する
       - **HTTP 200 で返っても、以下に該当する場合は「取得失敗」として扱い 2. に進む**（SPA がクライアントサイドで本文を描画するため、サーバーが返す HTML が空のシェルのみというケース。取得が「成功」扱いになるので見落としやすい。ただし直後の「ボット検証ページ」に該当する場合はそちらが優先され、2. には進まない）
