@@ -149,7 +149,7 @@ Tier 2 と異なり**毎回取得する**（3本とも軽量）。いずれも�
 ```bash
 curl -sL --max-time 60 https://api-docs.deepseek.com/sitemap.xml | python3 -c 'import sys,re
 rows=set()
-for u,d in re.findall(r"<loc>(https://api-docs\.deepseek\.com/news/news(\d{6}|\d{4}))</loc>", sys.stdin.read()):
+for u,d in re.findall(r"<loc>(https://api-docs\.deepseek\.com/news/news(\d{6}|\d{4}))/?</loc>", sys.stdin.read()):
     d=d if len(d)==6 else "24"+d
     rows.add(("20"+d[:2]+"-"+d[2:4]+"-"+d[4:], u))
 rows=sorted(rows, reverse=True)
