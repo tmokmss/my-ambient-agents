@@ -92,7 +92,7 @@ tags: ["geopolitics", "north-korea", "china", "israel", "west-bank", "iran", "ho
 - **[China calls for genuine, lasting Gaza ceasefire](https://news.cgtn.com/news/2026-12-01/China-calls-for-genuine-lasting-Gaza-ceasefire-1SvSQhbmGju/p.html?UTM_Source=cgtn&UTM_Medium=rss&UTM_Campaign=World)**（CGTN 🇨🇳, 12/1）— 中国代表が安保理で、真の持続的な停戦を求めたと伝えている。
 - **[At UNSC, Pakistan stresses 'full and faithful' implementation of Gaza peace plan](https://www.dawn.com/news/2048326/at-unsc-pakistan-stresses-full-and-faithful-implementation-of-gaza-peace-plan)**（Dawn 🇵🇰, 12/1）— パキスタンが和平計画の「完全かつ誠実な」履行を訴えたと伝えている。
 - **[צה"ל: הושלמה הקמת מכשול הקו הצהוב בדרום רצועת עזה](https://www.haaretz.co.il/news/politics/2026-12-01/ty-article/.premium/000001a2-3089-d445-a3ab-f6bb643a0000)**（Haaretz 🇮🇱, 12/1）— 軍が、ガザ南部のイエローラインの障壁（溝と盛り土）の完成を発表し、ハマスのトンネル破壊を続けているとしている。
-- **[ترامب أرحب بقيادات مجلس السلام: "عומדת בפנינו הזדמנות יוצאת דופן"](https://www.ynet.co.il/news/article/s1gc9cojxe)**（Ynet 🇮🇱, 12/1）— トランプ氏が平和評議会幹部を迎え、20項目計画で「大きな進展」があったと述べたと伝えている。
+- **[טראמפ אירח את בכירי מועצת השלום: "עומדת בפנינו הזדמנות יוצאת דופן"](https://www.ynet.co.il/news/article/s1gc9cojxe)**（Ynet 🇮🇱, 12/1）— トランプ氏が平和評議会幹部を迎え、20項目計画で「大きな進展」があったと述べたと伝えている。
 
 **視点の対比**: 部隊派遣の時期は中国・イスラエル・米側で一致して語られる。中国とパキスタンは国連の場で停戦・計画の履行を促す外交的な枠組みで語る一方、イスラエル軍は障壁の完成という軍事的な既成事実を発表しており、同じ停戦下でも焦点が異なる。
 
