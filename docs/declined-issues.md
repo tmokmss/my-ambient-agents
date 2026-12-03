@@ -113,6 +113,7 @@ Triage Issues エージェント（`.github/workflows/triage-issues.yml`）が�
 | #160 | ai-watch | HuggingFace trending の model / dataset / space で URL プレフィックス（`datasets/` / `spaces/`）と詳細取得エンドポイント（`/api/datasets/{id}` 等）を `repoType` に応じて振り分ける | 重複（5-3 のスニペットが `repoType` からプレフィックスを付けて URL を組み立て済み。「説明文の補完」節も model は README、dataset は `/api/datasets/{id}`、space は `ai_short_description` に振り分け済み。直近レポートの HF リンクは正しい形式） | 2026-12-02 |
 | #167 | buzz-digest | 重大な地政学・安全保障ニュース（封鎖・核・戦争・政権交代等）を、はてブ users 数や Google Trends 検索ボリュームとキーワードで判定し、本文冒頭に「🚨 速報・重大ニュース」セクションとして単独ハイライトする | 一過性 / 効果不確実（根拠は 2026年4月のホルムズ情勢（04-13 はてブ 361users、04-17 Trends 5000+）だけで、以降約7.5か月は再発なし。提案条件を 2026-11〜12-02 のレポート62本で概算すると、該当エントリがあったのは3本（各1件）で、いずれもはてブ上位にすでに載っていた。buzz-digest は「暇つぶしに読めるダイジェスト」としてソース別の構成をとっており、重大ニュースを目立たせる役割は news-briefing / geopolitics-dual-view が担う。キーワードでの機械判定は、#39・#126 と同じく煽り見出しを優先してしまう副作用がある。同じ情勢が起点の #248・#126 も参照） | 2026-12-02 |
 | #122 | hackernews-top10 | コメント数（descendants）が少ないストーリー（0〜3件など）の Key Discussion Points を件数閾値で省略・注記に差し替える／コメント取得件数を descendants に応じて調整する | 重複（有効コメント0件時のセクション省略は手順3に明記済み、取得は curl 化済み） / 効果不確実（1〜3件でも有益なコメントがあり、薄いコメントは内容ベースの除外条件で既に除外） | 2026-12-04 |
+| #192 | ai-watch | HuggingFace トレンド（`/api/trending` 等）が削除済み・非公開の 404 モデルを返すため、掲載前に HEAD リクエストや `/api/models/{id}` で存在確認してスキップする | 重複（掲載候補は必須の README 取得で HTTP ステータスを確認しており、401/404 時は別項目に差し替える指示が既にある） | 2026-12-04 |
 
 ## 該当基準
 
