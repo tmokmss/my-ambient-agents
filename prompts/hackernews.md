@@ -39,7 +39,8 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
    - 取得したリプライにも手順3と同じ除外条件を適用し、該当するものはレポートに含めない。除外した結果リプライが0件になったコメントは、kids が空の場合と同様に「リプライなし」として扱う
    - 採用したリプライにも手順3と同じ投稿者本人の判定（ストーリーの `by` との完全一致）を適用する
 5. 各ストーリーの `url` フィールドが存在する場合、以下の優先順で記事コンテンツを取得する（`url` がない Ask HN などはスキップ）:
-   1. **元URL**: 下記の既知ペイウォール・アクセスブロックドメインに該当する場合はスキップして 3.（Wayback Machine フォールバック）に進む。それ以外は WebFetch を試行し、ページが長い場合は冒頭約3000文字のみ使用
+   - **curl で取得した HTML の本文抽出**: 以下の各手順で curl により取得した HTML（WebFetch 403 時の curl 再試行、ナビゲーション支配ページの curl 再取得、Wayback スナップショット）から本文を取り出すときは、自前でタグ除去を書かずに `node scripts/extract-html-text.mjs <HTMLファイル>` を使うこと。単純にタグを除去して冒頭約3000文字を取ると、ナビゲーション・言語切り替え・会員登録モーダルがページ冒頭を占めるサイト（developers.google.com/search/blog は本文開始が約2,600文字目、space.com は会員登録案内とメニューの後ろ）では本文に到達しない。このスクリプトは `<nav>` / `<header>` / `<footer>` / `<aside>` を除去したうえで `<article>` → `<main>` → ページ全体の順に本文を絞り込み、1行目に本文の総文字数、2行目に抽出元（`article` / `main` / `page`）、3行目以降に冒頭約3000文字を出力する。下記の「本文相当のテキストが 500 文字未満」の判定はこの1行目の文字数で行う。nature.com / theverge.com / cnbc.com など、個別に抽出方法を定めているドメインはそちらの手順を優先する
+   1. **元URL**: 下記の既知ペイウォール・アクセスブロックドメインに該当する場合はスキップして 3.（Wayback Machine フォールバック）に進む。それ以外は WebFetch を試行し、ページが長い場合は冒頭約3000文字のみ使用。WebFetch のプロンプトでは「サイトのナビゲーション・メニュー・言語切り替え・サイドバー・会員登録案内・関連記事リストは無視し、記事本文のみを抽出する」よう明示すること（ページ冒頭をナビゲーションが占めるサイトでは、そうしないと本文に到達しない）
       - 既知スキップドメイン: sciencedirect.com, businessinsider.com, nytimes.com, wsj.com, ft.com, bloomberg.com, technologyreview.com, latimes.com, substack.com（サブドメイン含む）, bbc.com, axios.com, arstechnica.com, medium.com, twitter.com, x.com, openai.com（サブドメイン含む）, science.org（サブドメイン含む）, reuters.com（サブドメイン含む）, economist.com（サブドメイン含む）, youtube.com（サブドメイン含む。www / m も対象）, youtu.be, apnews.com（サブドメイン含む）, digitalfoundry.net（サブドメイン含む。www も対象）, theguardian.com（サブドメイン含む。www も対象）, qwen.ai（サブドメイン含む。www も対象）, thereader.mitpress.mit.edu（MIT Press Reader）, code.videolan.org（Anubis ボット対策でアクセス不可。Wayback スナップショットも Anubis チャレンジページであることを実測済み）, patreon.com（サブドメイン含む。www も対象。Cloudflare チャレンジで HTTP 403 を返し、ブラウザ UA の curl でも 403 であることを実測済み）
         - 既知スキップドメインでスキップした場合も、3. の Wayback Machine フォールバックは必ず一度試すこと。ただしペイウォール記事やボット保護のかかったサイトはスナップショットが存在しない（arstechnica.com / reuters.com の記事 URL などで実測済み）か、スナップショット自体がペイウォール状態のことがあるため**ベストエフォート**扱いとし、取得できなければ 4. に進む
         - **例外: youtube.com / youtu.be はこの Wayback フォールバックも行わない。** 他の既知スキップドメインと異なり**2.（JS レンダリング後の再取得）も 3.（Wayback Machine フォールバック）も実行せず**、直ちに 4.（代替URLフォールバック）に進み、そこでも本文が得られなければ 5.（コメントベース要約）で要約する。動画ページはそもそも要約に使える本文テキストを持たず（`<title>` が空で定型の meta description しか返らない）、Wayback のスナップショットは status 200 で存在するもののタグ除去後の本文が約270文字（動画タイトルとフッターナビのみ）しかなく、上記「本文相当のテキストが 500 文字未満」の失敗判定に必ず該当するためである（実測済み）
@@ -142,14 +143,9 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
           ```
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
           curl -sSL --max-time 30 -A "$UA" -w "%{http_code}\n" "<元URL>" -o /tmp/retry403.html
-          python3 -I -c '
-          import re, html
-          s = open("/tmp/retry403.html", encoding="utf-8", errors="replace").read()
-          s = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", s)
-          t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
-          print(len(t)); print(t[:3000])
-          '
+          node scripts/extract-html-text.mjs /tmp/retry403.html
           ```
+          - 本文抽出には手順5冒頭の「curl で取得した HTML の本文抽出」に従い `scripts/extract-html-text.mjs` を使う（1行目が本文の文字数）
           - HTTP 200 で、本文相当のテキストが 500 文字以上あり、下記の「ボット検証ページ」「取得内容不一致」のどちらにも当たらなければ**取得成功**として扱う。2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップし、冒頭約3000文字を要約の材料にする
           - それ以外（HTTP 200 以外、タイムアウト、500 文字未満、ボット検証ページ、内容不一致）はすべて失敗として扱い、**2.（servo-fetch）は実行せず**直ちに 3.（Wayback Machine フォールバック）に進む。以降は通常どおり 4. → 5. の順で処理する
           - この再試行で取得できたドメインは既知スキップドメインリストに追加しない。curl でも 403 になるドメインであっても、追加するのは繰り返し観測された場合だけにする（既存の方針どおり）
@@ -159,6 +155,11 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         - レスポンスがページタイトルや meta description のみで本文が含まれない
         - 本文相当のテキストが 500 文字未満
         - 「Loading」「JavaScript required」「Enable JavaScript」等しか含まれない
+      - **HTTP 200 で十分な長さがあっても、WebFetch の結果がサイトのナビゲーション・メニュー・過去記事リスト・会員登録案内などだけで、記事本文が含まれていない場合は「ナビゲーション支配ページ」として扱う。** 本文がページ冒頭の大量のナビゲーションより後ろにあり、WebFetch が本文に到達できていないケースで、サーバーは本文入りの HTML を返している（developers.google.com/search/blog、space.com で観測）
+        - この場合は 2. に進む前に、ブラウザの User-Agent を付けた curl で同じ URL を1回だけ取得し、手順5冒頭の `scripts/extract-html-text.mjs` で本文を抽出する（コマンドは上記「WebFetch が HTTP 403 を返した場合の curl 再試行」と同じで、出力先を `/tmp/navpage.html` にする）
+        - HTTP 200 で、本文相当のテキストが 500 文字以上あり、その内容がストーリータイトルの記事本文である（ナビゲーションやボット検証ページではない）と判断できれば**取得成功**として扱い、2. と 3. はスキップして要約に進む
+        - それ以外は「HTTP 200 だが実質的なコンテンツなし」と同じ扱いで 2.（JS レンダリング後の再取得）に進み、以降は通常どおり 3. → 4. → 5. の順で処理する
+        - このケースのドメインは既知スキップドメインリストに追加しない（スキップすると本文の取得経路を潰すことになる）
       - **HTTP 200 でも以下のいずれかのボット検証ページだった場合は「ボット検証」による取得失敗として扱い、上記の 2. ではなく直ちに 3.（Wayback Machine フォールバック）に進む**（servo-fetch でも検証は突破できない。上記「実質的なコンテンツなし」の判定より優先する）
         - Anubis: タイトル「Making sure you're not a bot!」、「Protected by Anubis」や Anubis / Techaro の表記を含む
         - Cloudflare チャレンジ: 「Just a moment...」「Attention Required」「Checking your browser」「Enable JavaScript and cookies to continue」を含む
@@ -186,7 +187,7 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         ```
         curl -sSL --max-time 60 "https://web.archive.org/web/<timestamp>if_/<元URL>" -o /tmp/wayback.html
         ```
-        - 取得した HTML から `<script>` / `<style>` ブロックとタグを除去し、本文の冒頭約3000文字を要約の材料として使う
+        - 取得した HTML は手順5冒頭の `node scripts/extract-html-text.mjs /tmp/wayback.html` で本文を抽出し、その冒頭約3000文字を要約の材料として使う（スナップショットもナビゲーションや会員登録モーダルが冒頭を占めることがあるため、単純なタグ除去は使わない）
       - **`<timestamp>` 直後の `if_` サフィックスは必須**（Wayback のバナーや注入 JS を除いた、アーカイブ時点の原本 HTML が返る）。`https://web.archive.org/web/latest/<元URL>` は Wayback のトップページにリダイレクトされ、`https://web.archive.org/web/2/<元URL>` は Cloudflare のブロックページのスナップショットに解決されることがあるため、**どちらの形式も使ってはならない**
       - 取得結果が Cloudflare の「Attention Required」「Just a moment...」「Enable JavaScript and cookies to continue」や Anubis のチャレンジページ（「Making sure you're not a bot!」等）などのブロックページを保存したものだった場合、または 1. と同じ基準（本文相当のテキストが 500 文字未満、タイトルのみ 等）で実質的なコンテンツがないと判断される場合は、**失敗扱いとして 4. に進む**
       - 本文が取得できた場合は、それが**アーカイブ時点のスナップショット**であり最新の内容と異なる可能性がある点に注意して要約する
