@@ -48,7 +48,7 @@ After writing the report file, ALWAYS run:
 node scripts/validate-reports.mjs
 ```
 
-It must print `OK`. If it reports an error for your file, fix the frontmatter and re-run until it passes. Do not commit a file that fails validation.
+It must print `OK`. (If the repo's `node_modules` is absent, the script first installs only the `yaml` parser into a temp dir and prints a notice — this is expected, not an error.) If it reports an error for your file, fix the frontmatter and re-run until it passes. Do not commit a file that fails validation.
 
 ## Commit & Push
 

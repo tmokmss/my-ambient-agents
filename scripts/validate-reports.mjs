@@ -9,7 +9,9 @@
 // Run by report agents before committing, and by deploy.yml (--quarantine) before `astro build`.
 
 import { execSync } from "node:child_process";
-import { readFileSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const quarantine = process.argv.includes("--quarantine");
@@ -18,10 +20,23 @@ let YAML;
 try {
   YAML = await import("yaml");
 } catch {
-  // Agent workflows don't run `npm install`; fetch the parser on demand.
-  console.log("yaml package not found, installing...");
-  execSync("npm install --no-save --no-audit --no-fund yaml@^2", { stdio: "inherit" });
-  YAML = await import("yaml");
+  // Agent workflows don't run `npm ci`, so fetch the parser on demand.
+  // Install ONLY `yaml` (zero dependencies) into an isolated temp dir: running
+  // `npm install yaml` inside the repo would pull the whole project tree
+  // (~340 packages incl. esbuild install scripts). The dir is reused across runs.
+  const dir = join(tmpdir(), "ambient-agents-validate-deps");
+  const req = createRequire(join(dir, "package.json"));
+  if (!existsSync(join(dir, "node_modules", "yaml"))) {
+    console.log("yaml package not found; installing it alone into a temp dir (expected in agent runs)...");
+    mkdirSync(dir, { recursive: true });
+    // Pin npm's project root to `dir` so it never walks up to another package.json.
+    writeFileSync(join(dir, "package.json"), '{"private":true}\n');
+    execSync("npm install --no-save --no-package-lock --no-audit --no-fund --loglevel=error yaml@^2", {
+      cwd: dir,
+      stdio: "inherit",
+    });
+  }
+  YAML = req("yaml");
 }
 
 const REPORTS_DIR = "src/content/reports";
