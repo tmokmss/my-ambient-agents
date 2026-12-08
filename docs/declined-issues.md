@@ -128,3 +128,4 @@ Triage Issues エージェント（`.github/workflows/triage-issues.yml`）が�
 - **一過性** — 一過性イベント起因（期間限定の現象に対して恒久ルールを足すと平常時に悪影響）
 - **重複** — 既存プロンプトの指示と実質重複
 - **効果不確実** — 改善効果が測れない、または他の品質とのトレードオフが大きい
+| #215 | hackernews-top10 | WebFetch 失敗（truncation・空返却・4xx・タイムアウト）時に Wayback Machine スナップショット（`web.archive.org/web/2/{URL}`）で再試行するフォールバックの追加 | 重複（`prompts/hackernews.md` 手順5-3「Wayback Machine フォールバック（curl 経由）」として実装済み（#308 / #721 / #736）。`/web/2/` 形式は Cloudflare ブロックページに解決されることがあるため使用禁止とし、`<timestamp>if_/` 形式を curl で取得する。コメント中の Wayback URL も手順5-4で取得対象） | 2026-12-08 |
