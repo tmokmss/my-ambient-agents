@@ -7,6 +7,11 @@
 //   node scripts/validate-reports.mjs --quarantine  # rename invalid reports to *.md.broken and exit 0
 //
 // Run by report agents before committing, and by deploy.yml (--quarantine) before `astro build`.
+//
+// In normal mode, reports that are new or modified in the git working tree (= the
+// report the agent is about to commit) are also checked for broken Markdown link
+// URLs, e.g. a full-width `）` from the surrounding Japanese text glued onto the URL.
+// Already committed reports are not link-checked, so old reports can't block agents.
 
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
@@ -46,9 +51,47 @@ const files = readdirSync(REPORTS_DIR, { recursive: true })
   .sort();
 const errors = [];
 
+// CJK symbols/punctuation (、。「」【】 ...) and full-width forms (（）！，： ...) never
+// appear in real URLs; they leak in from the Japanese text around the link.
+const FULLWIDTH = /[\u3000-\u303F\uFF00-\uFFEF]/;
+
+const pending = quarantine ? new Set() : pendingReports();
+
 for (const file of files) {
-  const error = validate(file);
+  const error = validate(file) ?? (pending.has(file) ? checkLinks(file) : null);
   if (error) errors.push({ file, error });
+}
+
+// Report files that are untracked or modified in the git working tree.
+function pendingReports() {
+  try {
+    const out = execSync(`git status --porcelain --untracked-files=all -- ${REPORTS_DIR}`, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return new Set(
+      out
+        .split("\n")
+        .filter((l) => l && !l.startsWith(" D") && !l.startsWith("D "))
+        .map((l) => l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, ""))
+    );
+  } catch {
+    return new Set(); // not a git checkout: skip the link check
+  }
+}
+
+function checkLinks(file) {
+  const body = readFileSync(file, "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---/, "")
+    .replace(/^(```|~~~)[\s\S]*?^\1/gm, "") // fenced code blocks
+    .replace(/`[^`\n]*`/g, ""); // inline code
+  const bad = [];
+  for (const [, url] of body.matchAll(/\]\(([^)\s]*)/g)) {
+    if (FULLWIDTH.test(url)) bad.push(`full-width character in URL: ${url}`);
+    else if (!/^(https?:\/\/|\/|#)/.test(url)) bad.push(`URL must start with http:// or https://: ${url}`);
+  }
+  if (bad.length === 0) return null;
+  return `broken link URL(s) — fix the Markdown link(s):\n    ${bad.join("\n    ")}`;
 }
 
 function validate(file) {
@@ -95,5 +138,5 @@ if (quarantine) {
   console.log(`Quarantined ${errors.length} broken report(s); continuing build without them.`);
   process.exit(0);
 }
-console.error(`\n${errors.length} invalid report(s). Fix the frontmatter before committing.`);
+console.error(`\n${errors.length} invalid report(s). Fix them before committing.`);
 process.exit(1);
