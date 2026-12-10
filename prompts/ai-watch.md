@@ -40,7 +40,7 @@ for slug,(d,t,sm) in sorted(seen.items(), key=lambda x: x[1][0], reverse=True)[:
 
 - 出力は `公開日  URL  タイトル` の行と、その下にインデントされた `summary`（先頭300字、無ければ `(summary なし)`）の組の日付降順（200件超の記事から最新15件）なので、上位から順に上記の日付ルールに従って選別する
 - 同じ slug の記事オブジェクトがページ内に複数回現れるため、コマンドは summary を持つものを優先して残している。summary は採用候補を選ぶ際の手がかりになり、採用した記事は後述の本文抜粋と併せて「企業動向」セクションの解説の一次情報源にする
-- **レポートに載せると決めた Anthropic 記事に限り**（summary の有無を問わない）、個別記事ページを1回だけ取得し、本文の冒頭段落を抜粋して解説の一次情報源にする。個別記事ページはサーバーサイドレンダリングされており、curl の静的 HTML の `<article>` 要素内に本文の `<p>` 段落がそのまま含まれている。一方 `<meta name="description">` / `og:description` は、記事によっては「Anthropic is an AI safety and research company...」という全ページ共通の社名紹介文しか入っておらず、内容の手がかりにならない。そこで以下のコマンドで、汎用文でない場合に限った meta description と、本文冒頭の段落（40字未満のカテゴリ名・日付表示などは除外、合計約1500字まで）を出力する:
+- **レポートに載せると決めた Anthropic 記事に限り**（summary の有無を問わない）、個別記事ページを1回だけ取得し、本文の冒頭段落を抜粋して解説の一次情報源にする。個別記事ページはサーバーサイドレンダリングされており、curl の静的 HTML の `<article>` 要素内に本文の `<p>` 段落がそのまま含まれている。一方 `<meta name="description">` / `og:description` は、記事によっては「Anthropic is an AI safety and research company...」という全ページ共通の社名紹介文しか入っておらず、内容の手がかりにならない。そこで以下のコマンドで、汎用文でない場合に限った meta description と、本文冒頭の段落（40字未満のカテゴリ名・日付表示などは除外、合計約1500字まで）、および冒頭以降の段落のうち別モデル名（`Claude <新名称>`）・`Project <名称>`・preview・価格・廃止予定などのキーワードを含むもの（`notable:`、顧客の推薦コメントは除外、最大6段落・各300字まで）を出力する:
 
 ```bash
 curl -sL --max-time 30 "https://www.anthropic.com/news/<slug>" | python3 -c 'import sys,re,html
@@ -50,14 +50,18 @@ d=html.unescape(m.group(1)).strip() if m else ""
 print("description:", "(汎用文のため省略)" if d.startswith("Anthropic is an AI safety and research company") else (d or "(なし)"))
 a=re.search(r"<article\b.*?</article>",s,re.S)
 ps=[re.sub(r"\s+"," ",html.unescape(re.sub(r"<[^>]+>","",p))).strip() for p in re.findall(r"<p(?:\s[^>]*)?>(.*?)</p>",a.group(0) if a else "",re.S)]
+ps=[p for p in ps if len(p)>=40]
 out,n=[],0
 for p in ps:
-    if len(p)<40: continue
     out.append(p); n+=len(p)
     if n>=1500: break
-print("body:"); print("\n".join("  "+p for p in out) or "  (本文段落なし)")'
+print("body:"); print("\n".join("  "+p for p in out) or "  (本文段落なし)")
+kw=re.compile(r"\bClaude (?!Code\b|Opus\b|Sonnet\b|Haiku\b|apps?\b|Developer\b|Platform\b|API\b|products?\b|models?\b|for\b|in\b)[A-Z]\w+|\bProject [A-Z]\w+|\b[Pp]review\b|\$\d|\b[Pp]ric(?:e|es|ing)\b|[Dd]eprecat|\b[Rr]etir|coming (?:soon|weeks|months)|later this (?:year|month|quarter)")
+hits=[p for p in ps[len(out):] if p[0] not in "“\"" and kw.search(p)]
+print("notable:"); print("\n".join("  "+(p if len(p)<=300 else p[:300]+"…") for p in hits[:6]) or "  (該当なし)")'
 ```
 
+- **`notable:` の段落は必ず目を通すこと。** Anthropic は新モデルの発表記事の中盤〜後半に、次世代モデルのプレビュー（例: Opus 4.7 記事内の「Claude Mythos Preview」「Project Glasswing」）、価格改定、旧モデルの廃止予定などを埋め込み、独立した記事を出さないことがある。見出しの製品とは別の発表が含まれていれば、同じ記事の解説内でその告知にも触れること（独立したニュース項目として扱う場合も出典 URL はこの記事にする）。単に既存価格の据え置きや本記事のモデル自身への言及であれば無視してよい
 - 本文抜粋はあくまで記事の中身を把握するための材料であり、レポートには自分の言葉で要約して書くこと（長文の直訳・転載はしない）。抜粋に書かれていない数字・条件・提携内容を推測で補わないこと
 - 記事ページ内に表示される日付は公開日と一致しないことがあるため、公開日の判定には使わず、一覧ページの `publishedOn` を使うこと
 - この取得は上記コマンド1回に限る。`body:` が `(本文段落なし)` で description も得られなければ、リトライや別手段（servo-fetch 等による本文取得）は試みず、一覧の summary（あれば）とタイトル・URL・公開日の範囲で簡潔に紹介し、推測で内容を断定しないこと
