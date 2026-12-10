@@ -19,7 +19,7 @@
 
 ## データソース
 
-以下の30ソースからRSSを取得する。
+以下の32ソースからRSSを取得する。
 注意: WebFetch ツールでブロックされるサイトがあるため、データ取得には curl コマンドを使うこと。
 各ソースごとに以下のコマンドで取得し、XML/RSSをパースする。
 
@@ -58,7 +58,7 @@ curl -sL --connect-timeout 10 --max-time 30 -A "Mozilla/5.0 (Windows NT 10.0; Wi
 ```bash
 mkdir -p /tmp/rss
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-# 「<ソース名> <RSS URL>」を1行1ソースで並べる（下表の30ソースを列挙する）
+# 「<ソース名> <RSS URL>」を1行1ソースで並べる（下表の32ソースを列挙する）
 while read -r name url; do
   [ -z "$name" ] && continue
   code=$(curl -sL --connect-timeout 10 --max-time 30 -A "$UA" \
@@ -91,7 +91,7 @@ grep -n '^## ' /tmp/rss-list.txt               # ソースごとの開始行
 - 既定では JST 換算で72時間以内・1ソース最大15件（新しい順）に絞る。pubDate（RFC822 の `+0300`／`GMT` 等）と `dc:date`（ISO8601）はスクリプトが JST に換算済みなので、そのまま「日付の扱い」の判定と本文の M/D 表記に使ってよい。
 - 属性付き item・CDATA・二重エスケープ（LBCI の `&amp;#39;`）・description 内の HTML タグ（Ynet の画像マークアップ）もスクリプトが処理する。以下の各フィード節の注意点は、スクリプトの出力を読むときの背景情報として扱う。
 - SUMMARY の「item 0 件」は取得失敗、「24時間以内の item なし」は「取得失敗時の対応」の鮮度チェック（新着なし）の候補として扱う。
-- `/tmp/rss-list.txt` は 30 ソース分で 100-150KB 程度になるため、**Read ツールで offset / limit を指定して（200-300行ずつ）分割して読む**。この一覧ファイルに限り、後続の呼び出しで読んでよい。ファイルが見つからない場合は、取得ループと抽出を同じ1回の呼び出しで再実行する。
+- `/tmp/rss-list.txt` は 32 ソース分で 100-150KB 程度になるため、**Read ツールで offset / limit を指定して（200-300行ずつ）分割して読む**。この一覧ファイルに限り、後続の呼び出しで読んでよい。ファイルが見つからない場合は、取得ループと抽出を同じ1回の呼び出しで再実行する。
 - 4日以上前の重大ニュースの確認など、範囲外の item を見たい場合は `node scripts/extract-rss.mjs /tmp/rss/<ソース名>.xml --hours 0 --max 30` のようにソースを指定して実行する（`--desc 0` で description を省略、`--desc 400` 等で採用候補の description を長めに読める）。
 
 | # | ソース名 | 国/立場 | 言語 | RSS URL |
@@ -126,6 +126,8 @@ grep -n '^## ' /tmp/rss-list.txt               # ソースごとの開始行
 | 28 | LBCI English | レバノン（民放TV） | 英語 | https://www.lbcgroup.tv/Rss/news/en |
 | 29 | Deutsche Welle（World） | ドイツ（連邦政府出資の国際放送） | 英語 | https://rss.dw.com/rdf/rss-en-world |
 | 30 | RFI（Radio France Internationale） | フランス（公共国際放送） | フランス語 | https://www.rfi.fr/fr/rss |
+| 31 | Anadolu Agency（World） | トルコ（国営通信） | 英語 | https://www.aa.com.tr/en/rss/default?cat=world |
+| 32 | Anadolu Agency（Türkiye） | トルコ（国営通信・国内/外交） | 英語 | https://www.aa.com.tr/en/rss/default?cat=turkiye |
 
 Meduza は英語版の更新が止まりがちなため、英語版が古い場合はロシア語版で補う（「取得失敗時の対応」の Meduza フォールバックを参照）。
 
@@ -182,6 +184,11 @@ LBCI のフィードは title / description の一部が `&amp;#39;` のよう�
 DW のフィードは RSS 1.0（RDF）形式で、`<item rdf:about="...">` のように属性付きの item を持ち、**`pubDate` が無い**。日付は `<dc:date>`（例: `2026-11-06T20:23:00Z`、ISO8601・UTC）を使い、「日付の扱い」の全体ルールどおり JST に換算してからフィルタ・M/D 表記を行うこと（例: `TZ=Asia/Tokyo date -d "2026-11-06T20:23:00Z" '+%-m/%-d %H:%M'` → `11/7 05:23`）。
 DW の `link` には計測用クエリ `?maca=en-rss-en-world-...` が付くが、引用時は RSS の link をそのまま使ってよい（`scripts/check-report-links.mjs` は RDF の item とクエリ差を許容して照合する）。チャンネル `<link>`（`https://www.dw.com/english/?maca=...`）は媒体トップなので引用しない。
 RFI はフランス語の総合フィードで政治・文化・スポーツを含むため、安全保障・外交・地政学に関連する記事のみ拾うこと。`pubDate` は `GMT` 表記なので JST 換算する。`link` はパーセントエンコードされた URL（例: `/fr/am%C3%A9riques/...`）のため、デコードや書き換えをせずそのまま引用する。
+
+## Anadolu Agency（トルコ）フィードの扱い
+
+World と Türkiye の2フィードとも経済・科学・文化を含む総合フィードのため、安全保障・外交・地政学に関連する記事のみ拾うこと。トルコ政府（大統領・外相・国防相など）の声明は主に Türkiye フィードに入る。
+同じ記事が両フィードに重複して載ることがあるため、link が同一の item は1件として扱う。`pubDate` は `+0300` 表記なので JST 換算する。
 
 ## description が空・実質空のソースの補完取得
 
@@ -285,6 +292,7 @@ src/content/reports/ ディレクトリ以下を再帰的に検索し、ファ�
 - アフリカ側のソースは AllAfrica（紛争・安全保障）と Africanews を含む。AllAfrica はアフリカ各国紙の記事を集約したフィードのため、description 冒頭の `[媒体名]`（例: `[Capital FM]`、`[Shabelle]`）で原典を確認し、出典は「AllAfrica 経由の〇〇紙」のように原典媒体名を明記すること。スーダン・サヘル・ソマリア・コンゴ東部などアフリカの紛争について、Al Jazeera・TASS/RIA・ウクライナ側報道など域外メディアの報じ方と対比する材料として使ってよい。
 - イスラエル・ヒズボラ間の戦闘やレバノン情勢では、LBCI English（レバノン）を当事国側の報道として扱い、イスラエル側（Ynet・Haaretz・Jerusalem Post）やアラブ・イラン側の報じ方と対比すること。
 - 朝鮮半島・東アジアの事象では、聯合ニュース（韓国）と The Japan Times（日本）を当事国側の報道として扱い、中国国営メディア（中国新聞網・CGTN）や The Diplomat の報じ方と対比すること。
+- トルコが当事者・主要プレーヤーとなる事象（ガザ支援船団、シリア北部、コーカサス、NATO 内の独自外交、トルコ国内政治など）では、Anadolu Agency をトルコ政府に近い立場の報道として扱い、イスラエル側・アラブ側・欧州側などの報じ方と対比すること。Anadolu は国営通信のため、トルコ国内の野党・抗議運動などの報道では政府側の見解として扱い、トルコ国内の唯一の見解として扱わないこと。
 - NATO・EU の対応（欧州首脳の発言、対米・対ロ・対イラン政策の違いなど）では、Deutsche Welle（ドイツ）と RFI（フランス）を欧州当事国側の一次報道として扱い、TASS/RIA・ウクライナ側・イラン側・中国国営メディアなど他陣営や第三国の報じ方と対比すること。
 - **原因・主体が未確認の事象**: 爆発・攻撃・船舶被害・GPS妨害などの軍事・安全保障事象のうち、次のいずれかに該当するものは「原因・主体未確認」として扱う。
   - (a) 報じたソースがいずれも原因・攻撃主体を「不明」「未確認」としている
