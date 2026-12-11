@@ -207,6 +207,34 @@ for m in json.load(sys.stdin): print(m.get("createdAt","")[:10], " https://huggi
 - 解説は「5. Hugging Face トレンド」節の「説明文の補完」の README 取得スニペットで得た記述に基づいて書く。
   同じモデルが HF トレンドにも出ている場合は「企業動向」側に1回だけ載せ、「オープンソース・モデル」には重複させない
 
+### 3-4. Quanta Magazine（AI による科学・数学的発見の独立解説）
+
+AI が数学・物理・生物学などで成果を出したというニュースは、企業ブログ（特に本文を取得できない OpenAI）だけでは中身が分からないことが多い。
+Quanta Magazine はこうした発見を専門家向けに解説する媒体で、RSS は直近5件程度・約10KBと軽量なので**毎回取得する**。
+補助ソースなので、取得失敗しても「取得失敗」明記は不要（黙ってスキップしてよい）。
+
+```bash
+curl -sL --max-time 60 https://www.quantamagazine.org/feed/ | python3 -c 'import sys,re,html
+s=sys.stdin.read()
+def g(it,k):
+    m=re.search(r"<"+k+r"[^>]*>(.*?)</"+k+r">",it,re.S)
+    return html.unescape(re.sub(r"<!\[CDATA\[|\]\]>","",m.group(1)).strip()) if m else ""
+items=re.findall(r"<item>(.*?)</item>", s, re.S)
+print("items:",len(items))
+for it in items[:10]:
+    cats=",".join(html.unescape(re.sub(r"<!\[CDATA\[|\]\]>","",c)) for c in re.findall(r"<category>(.*?)</category>",it,re.S))
+    d=re.sub(r"\s+"," ",re.sub(r"<[^>]+>"," ",g(it,"description").split("<p>The post")[0])).strip()
+    print(g(it,"pubDate")[:16], " ["+cats+"]", " ", g(it,"link"), " ", g(it,"title"))
+    print("    ", d[:300])'
+```
+
+- **AI・機械学習が研究の主題または発見の手段になっている記事だけを採用する**（タイトルと description から判断する）。
+  AI と無関係な数学・物理・生物学の記事は載せない。該当記事が無い日は何も載せない（ほとんどの日は該当なし）
+- 上記の日付ルールと「重複排除」節のルールをそのまま適用する。
+  加えて `grep -rlF "<link の URL>" src/content/reports/ | grep "${AGENT_SLUG}"` が空であること（過去の ai-watch で未掲載）を確認する
+- 個別記事ページは取得しないこと（HTML のナビゲーション要素が多く本文抽出が不安定）。解説は RSS の title / description に基づいて書く
+- 同じ発見を Tier 1 などの企業記事でも取り上げる場合は、別項目にせずその企業記事の項目に Quanta の記事リンクを「独立解説」として併記し、description の内容で解説を補う
+
 ### 4. arxiv (AI/ML 新着論文)
 - https://rss.arxiv.org/rss/cs.AI (RSS をパース)
 - https://rss.arxiv.org/rss/cs.CL (RSS をパース)
@@ -572,11 +600,12 @@ output-report skill に従い src/content/reports/ にファイルを作成す�
 次にソース別セクション:
 
 ## 企業動向
-Anthropic, OpenAI, Google DeepMind（新着が少ない日は Tier 2 の Mistral AI・Hugging Face Blog）と、3-3 の中国フロンティアラボ（Qwen / DeepSeek / Kimi）から新着があればまとめる。
+Anthropic, OpenAI, Google DeepMind（新着が少ない日は Tier 2 の Mistral AI・Hugging Face Blog）と、3-3 の中国フロンティアラボ（Qwen / DeepSeek / Kimi）、3-4 の Quanta Magazine（AI 関連記事のみ）から新着があればまとめる。
 新着がない場合はこのセクションを省略する。
 - **[タイトル](url)** ({企業名}, {M/D}) - 日本語で内容の解説・意義
 - OpenAI 記事の解説は RSS の `<description>` を要約・翻訳して書く（記事ページは取得できないため）
 - Hugging Face Blog の記事は `{企業名}` に執筆 org（例: NVIDIA、Ai2）を書く。Hugging Face 自身の記事なら `Hugging Face`
+- 3-4 の Quanta Magazine の記事（AI による科学・数学的発見）もこのセクションに載せ、`{企業名}` は `Quanta Magazine` とする。企業記事と同じ発見なら企業記事の項目に `（独立解説: [Quanta Magazine](url)）` として併記する
 
 ## 注目論文
 arxiv から注目の論文を3-5件ピックアップ。
