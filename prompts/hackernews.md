@@ -79,6 +79,17 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         - HTTP 200 かつ本文が空でなければ**取得成功**として扱い、冒頭約3000文字を要約の材料に使って 2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップする。**README は短いこともあるため、下記の「本文相当のテキストが 500 文字未満」という失敗判定はこの分岐には適用しない**
         - どちらも失敗した場合（リポジトリ削除・非公開等）は、通常どおり元URL への WebFetch 以降のフローで処理する
         - gh CLI はワークフロー上で認証されていないため使わないこと
+      - **元URL が crates.io のクレートページの場合は、WebFetch を試行せず crates.io の JSON API を curl で叩く。** 対象はホストが `crates.io`（`www.` を含む）で、パスが `/crates/<name>` または `/crates/<name>/<version>`（後ろに `/` 等が付くものも含む）の URL。クレートページはクライアントサイド描画のため、WebFetch はページタイトル「crates.io: Rust Package Registry」しか返さない（実測済み）
+        - crates.io API は **User-Agent ヘッダーがないと HTTP 403 を返す**ため、必ず `-A` を付けること（実測済み）。まずクレート情報を取得し、`crate.description` / `crate.repository` / `crate.homepage` と、URL にバージョンがなければ `crate.default_version` を控える。続けて README（HTML）を取得し、本文は `node scripts/extract-html-text.mjs` で取り出す。README のエンドポイントはバージョン指定が必須（`/crates/<name>/readme` は HTTP 400 になる）
+          ```
+          curl -sS --max-time 20 -A "my-ambient-agents (hackernews-top10)" "https://crates.io/api/v1/crates/<name>" | jq '.crate | {name, description, repository, homepage, default_version}'
+          curl -sSL --max-time 20 -A "my-ambient-agents (hackernews-top10)" -w "%{http_code}\n" -o /tmp/crate_readme.html "https://crates.io/api/v1/crates/<name>/<version>/readme"
+          node scripts/extract-html-text.mjs /tmp/crate_readme.html
+          ```
+        - README が HTTP 200 で本文が空でなければ、`description` と README 冒頭約3000文字を要約の材料にして**取得成功**として扱い、2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップする。**README は短いこともあるため、下記の「本文相当のテキストが 500 文字未満」という失敗判定はこの分岐には適用しない**
+        - README が取得できない・空の場合で、`repository` が GitHub リポジトリの URL なら、上記「GitHub リポジトリのトップページ相当」の手順で README を取得する。それも失敗し `description` だけが得られた場合は、それを補助材料として 4.（代替URLフォールバック）→ 5.（コメントベース要約）に進む
+        - クレート情報の取得自体が失敗した場合（HTTP 404 = クレート不存在、その他 200 以外、タイムアウト）は、2.（servo-fetch）も 3.（Wayback Machine フォールバック）も実行せず、直ちに 4. → 5. の順で処理する。Wayback のスナップショットもクライアントサイド描画前の HTML で、本文はタイトル「crates.io: Rust Package Registry」のみであることを実測済み
+        - crates.io は既知スキップドメインリストには追加しない（上記 API で取得できるため）
       - **元URL が nature.com の記事ページの場合は、WebFetch を試行せず cookie を保持する curl で取得する。** 対象はホストが `nature.com` またはそのサブドメイン（`www.` を含む）で、パスが `/articles/` で始まる URL。nature.com は初回アクセス時に `idp.nature.com/authorize?response_type=cookie...` へ 303 リダイレクトするが、これは cookie 発行のためであり、cookie を保持して追従すれば元記事に戻って HTTP 200 で本文 HTML が返る（`d41586-...` のニュース記事、`s41586-...` の論文記事の両方で実測済み）。WebFetch は cookie を保持しないため、この 303 を「認証必須」と誤認して失敗する
         ```
         curl -sSL --max-time 30 -c /tmp/nature_cookies.txt -b /tmp/nature_cookies.txt -w "%{http_code}\n" "<元URL>" -o /tmp/nature.html
