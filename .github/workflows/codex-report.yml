@@ -17,11 +17,6 @@ on:
       jst:
         required: true
         type: string
-    secrets:
-      # Only caller-provided secrets belong here. An omitted optional secret
-      # can shadow a job environment secret of the same name.
-      YOUTUBE_DATA_API_KEY:
-        required: false
 
 # Lock the entire read / generate / rotate cycle across all six callers.
 concurrency:

@@ -54,10 +54,10 @@ jobs:
       contents: write
       actions: write
     uses: ./.github/workflows/codex-report.yml
+    # Required to resolve job environment secrets (actions/runner#4453).
+    secrets: inherit
     with:
       agent: buzz-digest
       jst: ${{ needs.run-agent.outputs.jst }}
       slug: ${{ needs.run-agent.outputs.slug }}
       category: ${{ needs.run-agent.outputs.category }}
-    secrets:
-      YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
