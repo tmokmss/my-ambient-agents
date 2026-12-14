@@ -5,6 +5,10 @@ on:
     - cron: "3 23 * * *" # Every day at 23:03 UTC (08:03 JST)
   workflow_dispatch:
     inputs:
+      check_app:
+        description: Verify GitHub App with a disposable secret only (no report)
+        type: boolean
+        default: false
       check_only:
         description: Test routing and session encryption without publishing or using credentials
         type: boolean
@@ -20,7 +24,53 @@ permissions:
   id-token: write
 
 jobs:
+  check-app:
+    if: github.event_name == 'workflow_dispatch' && inputs.check_app && github.repository == 'tmokmss/my-ambient-agents'
+    permissions: {}
+    runs-on: ubuntu-latest
+    environment: codex-writer
+    timeout-minutes: 3
+    steps:
+      - name: Mint read-only app token
+        id: reader
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-environments: read
+      - name: Check repository scope and public key
+        env:
+          GH_TOKEN: ${{ steps.reader.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api installation/repositories | jq -e --arg repo "$GITHUB_REPOSITORY" '.total_count == 1 and .repositories[0].full_name == $repo'
+          gh api "repos/$GITHUB_REPOSITORY/environments/codex/secrets/public-key" | jq -e '.key_id != null and (.key | length > 0)'
+      - name: Mint environment writer token
+        id: writer
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-environments: write
+      - name: Create, update, verify and remove a disposable secret
+        env:
+          GH_TOKEN: ${{ steps.writer.outputs.token }}
+        run: |
+          set -euo pipefail
+          name="CODEX_TEST_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          endpoint="repos/$GITHUB_REPOSITORY/environments/codex/secrets"
+          gh api "$endpoint" --paginate | jq -se --arg name "$name" 'all(.[].secrets[]; .name != $name)'
+          openssl rand -hex 32 | gh secret set "$name" -R "$GITHUB_REPOSITORY" --env codex
+          trap 'gh api --method DELETE "$endpoint/$name" --silent' EXIT
+          gh api "$endpoint/$name" | jq -e --arg name "$name" '.name == $name'
+          openssl rand -hex 32 | gh secret set "$name" -R "$GITHUB_REPOSITORY" --env codex
+          gh api "$endpoint/$name" | jq -e --arg name "$name" '.name == $name'
+          gh api --method DELETE "$endpoint/$name" --silent
+          trap - EXIT
+          gh api "$endpoint" --paginate | jq -se --arg name "$name" 'all(.[].secrets[]; .name != $name)'
+
   run-agent:
+    if: ${{ !inputs.check_app }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
