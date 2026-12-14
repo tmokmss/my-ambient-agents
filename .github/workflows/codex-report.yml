@@ -19,7 +19,7 @@ on:
         type: string
     secrets:
       # Resolved from job environments. Callers must not pass these.
-      AUTH_WRITER:
+      APP_PRIVATE_KEY:
         required: false
       CODEX_AUTH_JSON_B64:
         required: false
@@ -79,9 +79,16 @@ jobs:
       public_key: ${{ steps.key.outputs.public_key }}
       key_id: ${{ steps.key.outputs.key_id }}
     steps:
+      - name: Mint repository-scoped app token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-environments: read
       - id: key
         env:
-          GH_TOKEN: ${{ secrets.AUTH_WRITER }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/environments/codex/secrets/public-key" \
@@ -206,9 +213,16 @@ jobs:
     environment: codex-writer
     timeout-minutes: 3
     steps:
+      - name: Mint repository-scoped app token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-environments: write
       - name: Update only the fixed environment secret
         env:
-          GH_TOKEN: ${{ secrets.AUTH_WRITER }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           KEY_ID: ${{ needs.key.outputs.key_id }}
           SEALED: ${{ needs.generate.outputs.sealed }}
           ATTEMPT: ${{ needs.generate.outputs.attempt }}
