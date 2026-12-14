@@ -1,5 +1,10 @@
 name: Route daily report
 description: Select the report provider using the same JST time as the prompt.
+inputs:
+  enabled:
+    description: Enable daily switching on main
+    required: false
+    default: "false"
 outputs:
   provider:
     description: Selected provider
@@ -10,7 +15,7 @@ runs:
     - id: route
       shell: bash
       env:
-        ENABLED: ${{ vars.CODEX_REPORTS }}
+        ENABLED: ${{ inputs.enabled }}
       run: |
         set -euo pipefail
         provider=claude

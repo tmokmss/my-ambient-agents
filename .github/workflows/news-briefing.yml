@@ -39,6 +39,8 @@ jobs:
 
       - uses: ./.github/actions/route-report
         id: route
+        with:
+          enabled: ${{ vars.CODEX_REPORTS }}
 
       - if: steps.route.outputs.provider == 'claude' && !inputs.check_only
         uses: anthropics/claude-code-action@v1
