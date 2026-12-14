@@ -2,6 +2,9 @@ name: Codex report
 on:
   workflow_call:
     inputs:
+      check_only:
+        type: boolean
+        default: false
       agent:
         required: true
         type: string
@@ -31,8 +34,41 @@ concurrency:
 permissions: {}
 
 jobs:
+  check:
+    if: inputs.check_only
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - name: Check prompt and JST rotation
+        env:
+          JST_TIME: ${{ inputs.jst }}
+          AGENT_SLUG: ${{ inputs.slug }}
+          AGENT_CATEGORY: ${{ inputs.category }}
+        run: |
+          node --test scripts/report-provider.test.mjs
+          test "$(node scripts/report-provider.mjs)" = codex
+          test -s prompts/news-briefing.md
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-nacl gettext-base
+          # shellcheck disable=SC2016
+          envsubst '$JST_TIME $AGENT_SLUG $AGENT_CATEGORY' < prompts/news-briefing.md > "$RUNNER_TEMP/prompt"
+          grep -qF "$AGENT_SLUG" "$RUNNER_TEMP/prompt"
+      - name: Check encryption with throwaway keys
+        run: |
+          /usr/bin/python3 -I scripts/test-seal-codex-auth.py
+          node scripts/validate-reports.mjs
+
   key:
     if: >-
+      !inputs.check_only &&
       github.repository == 'tmokmss/my-ambient-agents' &&
       github.ref == 'refs/heads/main' && vars.CODEX_REPORTS == 'true' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
