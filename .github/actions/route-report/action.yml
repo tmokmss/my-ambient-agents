@@ -1,0 +1,26 @@
+name: Route daily report
+description: Select the report provider using the same JST time as the prompt.
+inputs:
+  enabled:
+    description: Enable daily switching on main
+    required: false
+    default: "false"
+outputs:
+  provider:
+    description: Selected provider
+    value: ${{ steps.route.outputs.provider }}
+runs:
+  using: composite
+  steps:
+    - id: route
+      shell: bash
+      env:
+        ENABLED: ${{ inputs.enabled }}
+      run: |
+        set -euo pipefail
+        provider=claude
+        if [[ "$ENABLED" == true && "$GITHUB_REF" == refs/heads/main ]]; then
+          provider=$(node scripts/report-provider.mjs)
+        fi
+        echo "provider=$provider" >> "$GITHUB_OUTPUT"
+        echo "### $AGENT_SLUG · $JST_TIME JST · $provider" >> "$GITHUB_STEP_SUMMARY"

@@ -18,6 +18,11 @@ jobs:
   run-agent:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      provider: ${{ steps.route.outputs.provider }}
+      jst: ${{ env.JST_TIME }}
+      slug: ${{ env.AGENT_SLUG }}
+      category: ${{ env.AGENT_CATEGORY }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -27,9 +32,28 @@ jobs:
         with:
           prompt-file: prompts/tech-feed.md
 
-      - uses: anthropics/claude-code-action@v1
+      - uses: ./.github/actions/route-report
+        id: route
+        with:
+          enabled: ${{ vars.CODEX_REPORTS }}
+
+      - if: steps.route.outputs.provider == 'claude'
+        uses: anthropics/claude-code-action@v1
         with:
           prompt: ${{ env.AGENT_PROMPT }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: "--dangerously-skip-permissions"
           show_full_output: true
+
+  codex:
+    needs: run-agent
+    if: needs.run-agent.outputs.provider == 'codex'
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/codex-report.yml
+    with:
+      agent: tech-feed
+      jst: ${{ needs.run-agent.outputs.jst }}
+      slug: ${{ needs.run-agent.outputs.slug }}
+      category: ${{ needs.run-agent.outputs.category }}
