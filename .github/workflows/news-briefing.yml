@@ -20,20 +20,7 @@ permissions:
   id-token: write
 
 jobs:
-  check:
-    if: github.event_name == 'workflow_dispatch' && inputs.check_only
-    permissions:
-      contents: read
-    uses: ./.github/workflows/codex-report.yml
-    with:
-      check_only: true
-      agent: news-briefing
-      slug: news-briefing
-      category: summary
-      jst: "2026-12-15T08:03"
-
   run-agent:
-    if: github.event_name != 'workflow_dispatch' || !inputs.check_only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -53,7 +40,7 @@ jobs:
       - uses: ./.github/actions/route-report
         id: route
 
-      - if: steps.route.outputs.provider == 'claude'
+      - if: steps.route.outputs.provider == 'claude' && !inputs.check_only
         uses: anthropics/claude-code-action@v1
         with:
           prompt: ${{ env.AGENT_PROMPT }}
@@ -63,12 +50,13 @@ jobs:
 
   codex:
     needs: run-agent
-    if: needs.run-agent.outputs.provider == 'codex'
+    if: needs.run-agent.outputs.provider == 'codex' || inputs.check_only
     permissions:
       contents: write
       actions: write
     uses: ./.github/workflows/codex-report.yml
     with:
+      check_only: ${{ inputs.check_only || false }}
       agent: news-briefing
       jst: ${{ needs.run-agent.outputs.jst }}
       slug: ${{ needs.run-agent.outputs.slug }}
