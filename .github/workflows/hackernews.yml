@@ -52,6 +52,8 @@ jobs:
       contents: write
       actions: write
     uses: ./.github/workflows/codex-report.yml
+    # Required to resolve job environment secrets (actions/runner#4453).
+    secrets: inherit
     with:
       agent: hackernews
       jst: ${{ needs.run-agent.outputs.jst }}
