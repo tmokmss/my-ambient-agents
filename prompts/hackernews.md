@@ -90,6 +90,17 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         - README が取得できない・空の場合で、`repository` が GitHub リポジトリの URL なら、上記「GitHub リポジトリのトップページ相当」の手順で README を取得する。それも失敗し `description` だけが得られた場合は、それを補助材料として 4.（代替URLフォールバック）→ 5.（コメントベース要約）に進む
         - クレート情報の取得自体が失敗した場合（HTTP 404 = クレート不存在、その他 200 以外、タイムアウト）は、2.（servo-fetch）も 3.（Wayback Machine フォールバック）も実行せず、直ちに 4. → 5. の順で処理する。Wayback のスナップショットもクライアントサイド描画前の HTML で、本文はタイトル「crates.io: Rust Package Registry」のみであることを実測済み
         - crates.io は既知スキップドメインリストには追加しない（上記 API で取得できるため）
+      - **元URL が nvd.nist.gov の CVE 詳細ページの場合は、WebFetch も servo-fetch も試行せず NVD の公開 JSON API を curl で叩く。** 対象はホストが `nvd.nist.gov`（`www.` を含む）で、パスが `/vuln/detail/<CVE ID>` の URL（CVE ID は大文字小文字を問わないが、API には `CVE-YYYY-NNNN` の大文字形式で渡す）。CVE 詳細ページは本文を非同期に描画するため WebFetch / curl はタイトル「NVD - Home」程度しか返さず、servo-fetch でもヘッダー・ナビゲーションしか得られず、Wayback のスナップショットも同じ空シェルで、curl はブラウザ以外からは Cloudflare の 403 になることもある（いずれも実測済み）。一方 API は API キーなしで HTTP 200 の JSON を返す（実測済み）
+        ```
+        curl -sS --max-time 30 -A "my-ambient-agents (hackernews-top10)" "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=<CVE ID>" | jq '.vulnerabilities[0].cve | {id, published, vulnStatus, description: ([.descriptions[]? | select(.lang=="en") | .value][0]), cvss: [.metrics[]?[]? | {source, score: .cvssData.baseScore, severity: .cvssData.baseSeverity, vector: .cvssData.vectorString}], cisaExploitAdd, cisaVulnerabilityName, weaknesses: [.weaknesses[]?.description[]?.value], references: [.references[:10][]?.url]}'
+        ```
+        - `description` が空でなければ**取得成功**として扱い、説明文・CVSS スコア・CISA KEV 掲載有無（`cisaExploitAdd` が非 null なら掲載済み）・CWE を要約の材料にして、2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップする。**CVE の説明文は短いため、下記の「本文相当のテキストが 500 文字未満」という失敗判定はこの分岐には適用しない**。`references` にベンダーのアドバイザリやリリースノートがあれば、4.（代替URLフォールバック）の候補として本文の補強に使ってよい
+        - NVD API が HTTP 200 以外・タイムアウト・`totalResults` が 0（公開直後で NVD 未登録の CVE など）の場合は、CVE.org の API で CVE レコードを取得する。HTTP 200 で `description` が空でなければ上記と同様に取得成功として扱う
+          ```
+          curl -sS --max-time 30 -A "my-ambient-agents (hackernews-top10)" "https://cveawg.mitre.org/api/cve/<CVE ID>" | jq '{title: .containers.cna.title, description: ([.containers.cna.descriptions[]? | select(.lang | startswith("en")) | .value][0]), references: [.containers.cna.references[:10][]?.url]}'
+          ```
+        - どちらでも説明文が得られなかった場合は、2.（servo-fetch）も 3.（Wayback Machine フォールバック）も実行せず、直ちに 4. → 5. の順で処理する
+        - nvd.nist.gov は既知スキップドメインリストには追加しない（上記 API で取得できるため）
       - **元URL が nature.com の記事ページの場合は、WebFetch を試行せず cookie を保持する curl で取得する。** 対象はホストが `nature.com` またはそのサブドメイン（`www.` を含む）で、パスが `/articles/` で始まる URL。nature.com は初回アクセス時に `idp.nature.com/authorize?response_type=cookie...` へ 303 リダイレクトするが、これは cookie 発行のためであり、cookie を保持して追従すれば元記事に戻って HTTP 200 で本文 HTML が返る（`d41586-...` のニュース記事、`s41586-...` の論文記事の両方で実測済み）。WebFetch は cookie を保持しないため、この 303 を「認証必須」と誤認して失敗する
         ```
         curl -sSL --max-time 30 -c /tmp/nature_cookies.txt -b /tmp/nature_cookies.txt -w "%{http_code}\n" "<元URL>" -o /tmp/nature.html
