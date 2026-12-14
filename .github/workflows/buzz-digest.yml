@@ -18,6 +18,11 @@ jobs:
   run-agent:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      provider: ${{ steps.route.outputs.provider }}
+      jst: ${{ env.JST_TIME }}
+      slug: ${{ env.AGENT_SLUG }}
+      category: ${{ env.AGENT_CATEGORY }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -29,9 +34,6 @@ jobs:
 
       - uses: ./.github/actions/route-report
         id: route
-        with:
-          agent: buzz-digest
-          dispatch-token: ${{ secrets.CODEX_DISPATCH_TOKEN }}
 
       - if: steps.route.outputs.provider == 'claude'
         uses: anthropics/claude-code-action@v1
@@ -42,3 +44,18 @@ jobs:
           show_full_output: true
         env:
           YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
+
+  codex:
+    needs: run-agent
+    if: needs.run-agent.outputs.provider == 'codex'
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/codex-report.yml
+    with:
+      agent: buzz-digest
+      jst: ${{ needs.run-agent.outputs.jst }}
+      slug: ${{ needs.run-agent.outputs.slug }}
+      category: ${{ needs.run-agent.outputs.category }}
+    secrets:
+      YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
