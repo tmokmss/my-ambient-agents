@@ -18,11 +18,8 @@ on:
         required: true
         type: string
     secrets:
-      # Resolved from job environments. Callers must not pass these.
-      APP_PRIVATE_KEY:
-        required: false
-      CODEX_AUTH_JSON_B64:
-        required: false
+      # Only caller-provided secrets belong here. An omitted optional secret
+      # can shadow a job environment secret of the same name.
       YOUTUBE_DATA_API_KEY:
         required: false
 
