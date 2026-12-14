@@ -27,7 +27,14 @@ jobs:
         with:
           prompt-file: prompts/ai-watch.md
 
-      - uses: anthropics/claude-code-action@v1
+      - uses: ./.github/actions/route-report
+        id: route
+        with:
+          agent: ai-watch
+          dispatch-token: ${{ secrets.CODEX_DISPATCH_TOKEN }}
+
+      - if: steps.route.outputs.provider == 'claude'
+        uses: anthropics/claude-code-action@v1
         with:
           prompt: ${{ env.AGENT_PROMPT }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
