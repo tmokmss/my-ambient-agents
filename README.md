@@ -4,7 +4,7 @@ Scheduled agents running on GitHub Actions that gather information from various 
 
 ## レポートの日替わり実行
 
-通常は全日 Claude Code。Actions 変数 `CODEX_REPORTS` が `true` のときだけ、main の6種類のレポートを開始時の JST 日付で切り替える。2026-12-14 は Claude、翌日は Codex。月末・年末でも交互になる。手動実行も同じルール。Issue の整理・自動実装は引き続き Claude が担当する。
+通常は全日 Claude Code。Actions 変数 `CODEX_REPORTS` が `true` のときだけ、main の6種類のレポートを開始時の JST 日付で切り替える。2026-12-14 は Claude、翌日は Codex。Codex の日は6種類すべてで GPT-6.1 Terra（`gpt-6.1-terra`）を明示的に指定する。月末・年末でも交互になる。手動実行も同じルール。Issue の整理・自動実装は引き続き Claude が担当する。
 
 **公開リポジトリでは無効が既定。** [OpenAI のガイド](https://learn.chatgpt.com/docs/auth/ci-cd-auth)は、この認証方法を公開・OSS リポジトリで使用しないよう明記している。以下の分離でもその対象になる。外部記事を処理する生成ジョブには ChatGPT のセッションがあり、信頼できない main のコード、認証情報の漏洩、生成物への混入や認証の破損を完全には防げない。公開ログにデバッグ出力を追加しない。
 

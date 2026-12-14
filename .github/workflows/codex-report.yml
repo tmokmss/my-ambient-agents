@@ -163,14 +163,26 @@ jobs:
           [permissions.report.network]
           enabled = true
           CONFIG
-      - name: Generate report
+      - name: Generate report with GPT-6.1 Terra
         timeout-minutes: 32
         env:
           YOUTUBE_DATA_API_KEY: ${{ inputs.agent == 'buzz-digest' && secrets.YOUTUBE_DATA_API_KEY || '' }}
         run: |
-          env -i PATH="$PATH" HOME="$HOME" CODEX_HOME="$CODEX_HOME" \
-            YOUTUBE_DATA_API_KEY="$YOUTUBE_DATA_API_KEY" codex --ask-for-approval never exec --ephemeral --strict-config - \
-            < "$RUNNER_TEMP/prompt" > /dev/null 2>"$CODEX_HOME/run.log"
+          if ! env -i PATH="$PATH" HOME="$HOME" CODEX_HOME="$CODEX_HOME" \
+            YOUTUBE_DATA_API_KEY="$YOUTUBE_DATA_API_KEY" codex exec --model gpt-6.1-terra -c 'approval_policy="never"' --ephemeral --strict-config - \
+            < "$RUNNER_TEMP/prompt" > /dev/null 2>"$CODEX_HOME/run.log"; then
+            # Never copy tool output, credentials or page text into the public log.
+            if grep -qiE 'not logged in|unauthorized|refresh_token|401 Unauthorized' "$CODEX_HOME/run.log"; then
+              echo "::error::Check the CI login in the codex environment."
+            elif grep -qiE 'bwrap:|sandbox initialization|user namespace' "$CODEX_HOME/run.log"; then
+              echo "::error::The runner could not initialize the Codex sandbox."
+            elif grep -qiE 'usage limit|rate limit' "$CODEX_HOME/run.log"; then
+              echo "::error::Codex usage limit reached."
+            else
+              echo "::error::Terra generation failed. Private CLI output suppressed."
+            fi
+            exit 1
+          fi
       - name: Seal changed session even if generation failed
         id: seal
         if: always() && steps.restore.outcome == 'success'
@@ -181,7 +193,7 @@ jobs:
           /usr/bin/python3 -I scripts/seal-codex-auth.py
       - name: Remove session
         if: always() && steps.restore.outcome != 'skipped'
-        run: rm -f "$RUNNER_TEMP/codex/auth.json"
+        run: rm -f "$RUNNER_TEMP/codex/auth.json" "$RUNNER_TEMP/codex/run.log"
       - name: Validate one new report
         run: |
           set -euo pipefail
@@ -198,7 +210,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          jq -n --arg message "report(codex): $AGENT_SLUG $JST_TIME JST" --rawfile body "$REPORT" \
+          jq -n --arg message "report(terra): $AGENT_SLUG $JST_TIME JST" --rawfile body "$REPORT" \
             '{message:$message, branch:"main", content:($body | @base64)}' |
             gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$REPORT" --input - --silent
           # A commit made with GITHUB_TOKEN does not trigger push workflows.
