@@ -237,6 +237,29 @@ for item in data:
 
 各エントリの title, url, score, comment_count, tags を取得。タグ（programming, security, web 等）を品質フィルタとして活用してよい。
 
+#### JSON API が使えない場合の RSS フォールバック
+
+`/hottest.json` は Lobsters 側の障害で HTTP 5xx（例: `500 The database is not taking our calls.`）や空レスポンス（0バイト）を返すことがある。
+上記スニペットが JSON パースエラーになった場合（HTTP エラー・空レスポンス・JSON でない応答）は、Lobsters をスキップせず、同じホットページの RSS（https://lobste.rs/rss 、hottest 順で25件）を取得して代替する:
+
+```bash
+curl -s --max-time 15 'https://lobste.rs/rss' | python3 -c "
+import sys, re, html
+d = sys.stdin.read()
+for it in re.findall(r'<item>(.*?)</item>', d, re.S):
+    g = lambda t: (lambda m: html.unescape(m.group(1)).strip() if m else '')(re.search(r'<%s>(.*?)</%s>' % (t, t), it, re.S))
+    print('TITLE:', g('title'))
+    print('URL:', re.sub(r'\s+', '-', g('link')))
+    print('COMMENTS_URL:', g('comments'))
+    print('TAGS:', ','.join(html.unescape(c).strip() for c in re.findall(r'<category>(.*?)</category>', it, re.S)))
+    print('---')
+"
+```
+
+- RSS には score・comment_count が含まれない。スコアを推測・捏造してはならない。選別はタイトルとタグ（上記の品質フィルタ）で行い、甲乙つけがたい場合はフィード内の掲載順（hotness 順）が上位のものを優先する。
+- フォールバック時はレポートの `## Lobsters` セクション冒頭に「（スコア情報なし・RSS フォールバック）」と注記し、各項目の `({score}pt)` は省略して `- **[タイトル](url)** - 日本語で解説` の形式で書く。
+- RSS も HTTP エラー・空レスポンス・`<item>` が0件のいずれかだった場合に限り、Lobsters を「取得失敗」としてスキップする。
+
 ### 6. dev.to
 JSON API を取得してパース（RSS には言語情報が含まれず、ポルトガル語・スペイン語等の非英語記事が混入するため JSON API を使用する）。
 次の2本を取得して結合し、`url` で重複を除去してから処理する:
@@ -408,7 +431,7 @@ for it in re.findall(r'<item[^>]*>(.*?)</item>', d, re.S):
 
 ## 取得失敗時の対応
 
-各ソースの取得が失敗した場合（HTTP エラー、空レスポンス、パース不能など）は、リトライせずそのソースをスキップしてレポートに「取得失敗」と明記する。
+各ソースの取得が失敗した場合（HTTP エラー、空レスポンス、パース不能など）は、リトライせずそのソースをスキップしてレポートに「取得失敗」と明記する。ただし Lobsters は JSON API 失敗時に前述の RSS フォールバックを試し、RSS も失敗した場合のみスキップする（同一エンドポイントへのリトライではなく、別エンドポイントでの代替取得）。
 最低2ソース以上のデータが取得できればレポートを生成する。全ソース失敗の場合はレポートを生成しない。
 
 RSS の `<description>` が空に見える場合、多くはパーサが複数行 CDATA に対応していないことが原因（フィード側の問題ではない）。
@@ -506,6 +529,7 @@ output-report skill に従い src/content/reports/ にファイルを作成す�
 
 ## Lobsters
 - **[タイトル](url)** ({score}pt) - 日本語で解説
+（RSS フォールバック時はセクション冒頭に「（スコア情報なし・RSS フォールバック）」と注記し、`({score}pt)` を省略する）
 
 ## dev.to
 - **[タイトル](url)** - 日本語で解説
