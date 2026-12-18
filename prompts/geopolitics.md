@@ -19,7 +19,7 @@
 
 ## データソース
 
-以下の33ソースからRSSを取得する。
+以下の36ソースからRSSを取得する。
 注意: WebFetch ツールでブロックされるサイトがあるため、データ取得には curl コマンドを使うこと。
 各ソースごとに以下のコマンドで取得し、XML/RSSをパースする。
 
@@ -58,7 +58,7 @@ curl -sL --connect-timeout 10 --max-time 30 -A "Mozilla/5.0 (Windows NT 10.0; Wi
 ```bash
 mkdir -p /tmp/rss
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-# 「<ソース名> <RSS URL>」を1行1ソースで並べる（下表の33ソースを列挙する）
+# 「<ソース名> <RSS URL>」を1行1ソースで並べる（下表の36ソースを列挙する）
 while read -r name url; do
   [ -z "$name" ] && continue
   code=$(curl -sL --connect-timeout 10 --max-time 30 -A "$UA" \
@@ -91,7 +91,7 @@ grep -n '^## ' /tmp/rss-list.txt               # ソースごとの開始行
 - 既定では JST 換算で72時間以内・1ソース最大15件（新しい順）に絞る。pubDate（RFC822 の `+0300`／`GMT` 等）と `dc:date`（ISO8601）はスクリプトが JST に換算済みなので、そのまま「日付の扱い」の判定と本文の M/D 表記に使ってよい。
 - 属性付き item・CDATA・二重エスケープ（LBCI の `&amp;#39;`）・description 内の HTML タグ（Ynet の画像マークアップ）もスクリプトが処理する。以下の各フィード節の注意点は、スクリプトの出力を読むときの背景情報として扱う。
 - SUMMARY の「item 0 件」は取得失敗、「24時間以内の item なし」は「取得失敗時の対応」の鮮度チェック（新着なし）の候補として扱う。
-- `/tmp/rss-list.txt` は 33 ソース分で 100-150KB 程度になるため、**Read ツールで offset / limit を指定して分割して読む**。区切りは `grep -n '^## '` で得たソースの開始行に合わせ、**1回あたり limit 150 行以下**（数ソースずつ）にする。Al Jazeera Arabic・Sky News Arabia・RFI などはパーセントエンコードされた長い URL で1行が肥大化し、240〜250 行を超えると Read のトークン上限（25,000）を超えて失敗する。上限エラーが出たら limit を半分にして読み直す。この一覧ファイルに限り、後続の呼び出しで読んでよい。ファイルが見つからない場合は、取得ループと抽出を同じ1回の呼び出しで再実行する。
+- `/tmp/rss-list.txt` は 36 ソース分で 100-150KB 程度になるため、**Read ツールで offset / limit を指定して分割して読む**。区切りは `grep -n '^## '` で得たソースの開始行に合わせ、**1回あたり limit 150 行以下**（数ソースずつ）にする。Al Jazeera Arabic・Sky News Arabia・RFI などはパーセントエンコードされた長い URL で1行が肥大化し、240〜250 行を超えると Read のトークン上限（25,000）を超えて失敗する。上限エラーが出たら limit を半分にして読み直す。この一覧ファイルに限り、後続の呼び出しで読んでよい。ファイルが見つからない場合は、取得ループと抽出を同じ1回の呼び出しで再実行する。
 - 4日以上前の重大ニュースの確認など、範囲外の item を見たい場合は `node scripts/extract-rss.mjs /tmp/rss/<ソース名>.xml --hours 0 --max 30` のようにソースを指定して実行する（`--desc 0` で description を省略、`--desc 400` 等で採用候補の description を長めに読める）。
 
 | # | ソース名 | 国/立場 | 言語 | RSS URL |
@@ -129,6 +129,9 @@ grep -n '^## ' /tmp/rss-list.txt               # ソースごとの開始行
 | 31 | Anadolu Agency（World） | トルコ（国営通信） | 英語 | https://www.aa.com.tr/en/rss/default?cat=world |
 | 32 | Anadolu Agency（Türkiye） | トルコ（国営通信・国内/外交） | 英語 | https://www.aa.com.tr/en/rss/default?cat=turkiye |
 | 33 | 26 September（سبتمبر نت） | イエメン（国際承認政府・国防省系） | アラビア語 | https://www.26sepnews.net/feed/ |
+| 34 | Notes from Poland | ポーランド（独立系英語メディア） | 英語 | https://notesfrompoland.com/feed/ |
+| 35 | LRT English | リトアニア（公共放送） | 英語 | https://www.lrt.lt/en/news-in-english?rss |
+| 36 | ERR News | エストニア（公共放送） | 英語 | https://news.err.ee/rss |
 
 Meduza は英語版の更新が止まりがちなため、英語版が古い場合はロシア語版で補う（「取得失敗時の対応」の Meduza フォールバックを参照）。
 
@@ -196,6 +199,13 @@ World と Türkiye の2フィードとも経済・科学・文化を含む総合
 26 September（سبتمبر نت）はイエメン国際承認政府の国防省系メディアで、イエメン国内の戦況・政府声明を中心とした総合フィード（1回あたり約10件）である。安全保障・外交・地政学に関連する記事のみ拾うこと。
 `link` はパーセントエンコードされたアラビア語スラッグ（例: `/2026/12/17/%d8%b4%d8%a8...`）または短い ID 形式のため、デコードや書き換えをせずそのまま引用する。
 フーシ派（アンサール・アッラー）側の媒体（Al Masirah `almasirah.net`、フーシ派支配下の SABA `saba.ye`）は 2026-12 時点で GitHub Actions から HTTP 403／接続不可のためソースに含めていない。
+
+## 中東欧（ポーランド・バルト三国）フィードの扱い
+
+Notes from Poland・LRT English・ERR News は、ウクライナ・ロシアに隣接する NATO 東翼の当事国視点（対ロ安全保障、対ウクライナ外交・支援、ベラルーシ・カリーニングラード情勢、国内世論）を補うためのソースである。
+いずれも社会・文化・経済・天気などを含む国内総合フィードのため、安全保障・外交・地政学に関連する記事のみ拾うこと。
+ポーランド・バルト諸国が当事者となるトピック（対ウクライナ関係、国境・ハイブリッド攻撃、NATO 東翼の防衛など）では、英米メディアの要約より先にこれらの当事国ソースを参照し、「視点の対比」で当事国側の立場として扱う。
+`pubDate` は `+0000`／`+0200` 等の表記なので JST 換算する。LRT English は1回あたり約100件と多いが、抽出は `scripts/extract-rss.mjs` の既定の件数上限に任せてよい。
 
 ## description が空・実質空のソースの補完取得
 
