@@ -2,7 +2,7 @@
 title: "Hacker News トップ10（2026年12月20日）"
 date: "2026-12-20T04:42"
 category: "summary"
-summary: "Opus 5.5 のバイオ関連コード拒否が大論争（2178点級の Anthropic 批判含む）、BSD 予想の AI 証明、API 価格比較など"
+summary: "Opus 5.5 のバイオ関連コード拒否が1232点で首位、Claude API 価格の割高論、BSD 予想の AI 証明主張など"
 tags: ["hackernews", "ai", "anthropic", "math"]
 ---
 
