@@ -293,6 +293,7 @@ for path in sys.argv[1:]:
         print('URL:', url)
         print('AUTHOR:', (a.get('user') or {}).get('username'))
         print('ORG:', (a.get('organization') or {}).get('username') or '-')
+        print('DATE:', a.get('published_at') or '-')
         print('REACTIONS:', a.get('positive_reactions_count'))
         print('COMMENTS:', a.get('comments_count'))
         print('TAGS:', ','.join(a.get('tag_list') or []))
@@ -319,7 +320,7 @@ dev.to は個人・組織アカウントが同一テーマの記事を短時間�
 
 - **同一 AUTHOR の記事は最大1件**とする。同じ AUTHOR の候補が複数ある場合は positive_reactions_count が最大のものを代表とし（同等ならより技術的知見の深いもの）、残りは候補から外す。
 - **同一 ORG（`organization.username` が同じ）の記事は最大2件**とする。`gde` / `googlecloud` / `googleai` のような組織アカウントは同一テーマの連載を複数の著者名で同時に投下するため、AUTHOR が異なっても実質1クラスタとして枠を消費する。`ORG:` が `-` のものは組織なしとして扱い、この上限の対象外とする。
-- タイトルに「Part 2」「(Part N)」などの連載表記が含まれる場合、**同一シリーズからは最新の1話のみ**を候補とする。
+- タイトルに「Part 2」「(Part N)」などの連載表記が含まれる場合、**同一シリーズからは最新の1話のみ**を候補とする。「最新」は `DATE:`（`published_at`、UTC）が最も新しいものとし、API レスポンス内の出現順やタイトルの話数から推測しないこと（デフォルト順は公開日時順ではない）。
 - 除外の結果 dev.to の候補が3件に満たない場合は、無理に枠を埋めず件数を減らしてよい。
 - 分散は AUTHOR / ORG の件数上限という一般ルールのみで行い、特定の著者名・組織名を名指しで除外するリストを作ってはならない。
 
