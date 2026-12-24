@@ -161,6 +161,15 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         - HTTP 200 かつ本文（`og:description` ではなく段落から得たもの）が空でなければ**取得成功**として扱い、2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップして要約に進む
         - 上記を満たさない場合（HTTP 200 以外、タイムアウト、本文が空）は失敗として扱い、**2.（servo-fetch）は実行せず**直ちに 3.（Wayback Machine フォールバック）に進み、以降は通常どおり 4. → 5. の順で処理する。`og:description` しか得られなかった場合は、Wayback 等でも本文が得られなかったときの補助材料として使ってよい
         - cnbc.com は既知スキップドメインリストには追加しない（上記 curl で取得できるため）
+      - **元URL が cnn.com の記事の場合は、WebFetch を試行せず curl で取得する。** 対象はホストが `cnn.com` またはそのサブドメイン（`www.` / `edition.` 等を含む）の URL。cnn.com は WebFetch には HTTP 451（Unavailable For Legal Reasons）を返すが、curl なら User-Agent の有無にかかわらず HTTP 200 で記事本文入りの HTML が返る（通常記事・live-news ページとも実測済み）
+        ```
+        curl -sSL --max-time 30 -w "%{http_code}\n" "<元URL>" -o /tmp/cnn_article.html
+        node scripts/extract-html-text.mjs /tmp/cnn_article.html
+        ```
+        - 本文抽出は手順5冒頭の「curl で取得した HTML の本文抽出」と同じく `scripts/extract-html-text.mjs` を使う（1行目が本文の文字数）。CNN の記事は `<article>` 内に本文があるため、2行目は通常 `article` になる
+        - HTTP 200 で本文相当のテキストが 500 文字以上あれば**取得成功**として扱い、2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップして冒頭約3000文字を要約の材料にする
+        - それ以外（HTTP 200 以外、タイムアウト、500 文字未満）は失敗として扱い、**2.（servo-fetch）は実行せず**直ちに 3.（Wayback Machine フォールバック）に進み、以降は通常どおり 4. → 5. の順で処理する
+        - cnn.com は既知スキップドメインリストには追加しない（上記 curl で取得できるため。スキップして Wayback に回すと広告 UI とナビゲーションが大半でタイトル程度しか得られないことを実測済み）
       - **HTTP 4xx / 5xx（402, 403, 404, 406, 429, 451 等すべて）/ paywall / 認証必須 / タイムアウト / SSL・TLS 接続エラー等で明示的に失敗した場合**は 3.（Wayback Machine フォールバック）に進む（WebFetch の 403 だけは、下記の curl 再試行を1回挟んでから進む）
         - ステータスコードが明示的に返った時点で「取得失敗」と確定させ、同じ URL へのリトライや別ツール（curl / servo-fetch）での再取得は行わず、直ちに 3. に進むこと（429 のようなレートリミットも、待機・リトライせずフォールバックする）。**唯一の例外は次の「WebFetch が HTTP 403 を返した場合の curl 再試行」**
         - **例外: WebFetch が HTTP 403 を返した場合に限り、3. に進む前にブラウザの User-Agent を付けた curl で同じ URL を1回だけ再取得する。** WebFetch 固有のリクエストだけを弾くサイトがあり、その場合は curl なら HTTP 200 で本文が返る（0xcc.io・nobelprize.org で実測済み）。対象は WebFetch の 403 のみで、403 以外のステータス・タイムアウト・TLS エラーや、上の個別手順の中で curl を使った結果の 403 には適用しない。待機やリトライの繰り返しはしない
