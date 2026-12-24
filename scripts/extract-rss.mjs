@@ -23,6 +23,10 @@
  *   - [M/D HH:MM JST] <title> | <link>
  *       <description 先頭 N 文字>
  *
+ *   公開時刻が実行時刻より FUTURE_TOLERANCE_MIN 分以上先の item は `[M/D HH:MM JST 未来日時?]` と注記する。
+ *   Jerusalem Post のように `GMT` と表記しつつ現地時刻（+2/+3h）を入れているとみられるソースがあり、
+ *   換算後の時刻・暦日はずれている可能性がある。
+ *
  *   最後に「## SUMMARY」として、ソースごとの item 数・最新日時と、
  *   item 0 件（パース不能・取得失敗）／24時間以内の item なし（新着なし）のソース一覧を出力する。
  *
@@ -170,6 +174,10 @@ function jst(d) {
 
 const now = Date.now();
 const summary = [];
+/** 時計ずれ・配信遅延を許容する幅。これを超えて未来の公開時刻はソース側のタイムゾーン誤表記とみなす。 */
+const FUTURE_TOLERANCE_MIN = 10;
+const isFuture = (d) => !!d && d.getTime() - now > FUTURE_TOLERANCE_MIN * 60e3;
+const FUTURE_MARK = " 未来日時?";
 
 for (const file of files) {
   const name = basename(file, extname(file));
@@ -195,15 +203,16 @@ for (const file of files) {
   }
   const dated = items.filter((x) => x.date);
   const latest = dated.length ? new Date(Math.max(...dated.map((x) => x.date.getTime()))) : null;
-  summary.push({ name, total: items.length, latest, size });
+  const future = dated.filter((x) => isFuture(x.date)).length;
+  summary.push({ name, total: items.length, latest, size, future });
 
   let shown = items.filter((x) => !x.date || opts.hours === 0 || now - x.date.getTime() <= opts.hours * 3600e3);
   shown.sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
   if (opts.max > 0) shown = shown.slice(0, opts.max);
 
-  console.log(`## ${name}  items=${items.length} shown=${shown.length} latest=${jst(latest)}`);
+  console.log(`## ${name}  items=${items.length} shown=${shown.length} latest=${jst(latest)}${isFuture(latest) ? FUTURE_MARK : ""}`);
   for (const x of shown) {
-    console.log(`- [${jst(x.date)} JST] ${x.title || "(no title)"} | ${x.link || "(no link)"}`);
+    console.log(`- [${jst(x.date)} JST${isFuture(x.date) ? FUTURE_MARK : ""}] ${x.title || "(no title)"} | ${x.link || "(no link)"}`);
     if (opts.desc > 0 && x.desc) {
       const d = [...x.desc];
       console.log(`    ${d.length > opts.desc ? d.slice(0, opts.desc).join("") + "…" : x.desc}`);
@@ -219,9 +228,12 @@ const empty = summary.filter((s) => s.total === 0).map((s) => s.name);
 const stale = summary
   .filter((s) => s.total > 0 && s.latest && now - s.latest.getTime() > 24 * 3600e3)
   .map((s) => `${s.name}(latest ${jst(s.latest)})`);
+const futureSrc = summary.filter((s) => s.future > 0).map((s) => `${s.name}(${s.future}件)`);
 const undated = summary.filter((s) => s.total > 0 && !s.latest).map((s) => s.name);
 if (empty.length) console.log(`item 0 件（取得失敗またはパース不能）: ${empty.join(", ")}`);
 if (stale.length) console.log(`24時間以内の item なし（新着なし候補）: ${stale.join(", ")}`);
+if (futureSrc.length)
+  console.log(`実行時刻より未来の公開時刻を含むソース（タイムゾーン誤表記の疑い）: ${futureSrc.join(", ")}`);
 if (undated.length) console.log(`日付を取得できなかったソース: ${undated.join(", ")}`);
 
 if (summary.every((s) => s.total === 0)) {
