@@ -170,6 +170,14 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
         - HTTP 200 で本文相当のテキストが 500 文字以上あれば**取得成功**として扱い、2.（JS レンダリング後の再取得）と 3.（Wayback Machine フォールバック）はスキップして冒頭約3000文字を要約の材料にする
         - それ以外（HTTP 200 以外、タイムアウト、500 文字未満）は失敗として扱い、**2.（servo-fetch）は実行せず**直ちに 3.（Wayback Machine フォールバック）に進み、以降は通常どおり 4. → 5. の順で処理する
         - cnn.com は既知スキップドメインリストには追加しない（上記 curl で取得できるため。スキップして Wayback に回すと広告 UI とナビゲーションが大半でタイトル程度しか得られないことを実測済み）
+      - **元URL が gatesnotes.com の記事の場合は、WebFetch も curl も試行せず、最初から servo-fetch skill に従い `--format text` で取得する。** 対象はホストが `gatesnotes.com` またはそのサブドメイン（`www.` を含む）の URL。gatesnotes.com は WebFetch と User-Agent なしの curl には HTTP 403 を返し、ブラウザ UA の curl でも HTTP 200 で本文のない Next.js の空シェル（約2KB）しか返さない。Wayback のスナップショットも同じ空シェルで、servo-fetch のデフォルト（markdown）でもタイトルとリードしか得られない。一方 servo-fetch の `--format text` なら記事本文全体が得られる（いずれも複数記事で実測済み）
+        ```
+        npx --yes servo-fetch@0.14.2 "<元URL>" --settle 6000 -t 40 --format text > /tmp/gatesnotes.txt
+        ```
+        - 出力の冒頭はサイトのメニュー、末尾には無限スクロールで読み込まれた別記事が続く。**最初の「By Bill Gates published on ...」の行の直後から、次の「published on」の行の手前までが対象記事の本文**なので、その範囲の冒頭約3000文字を要約の材料に使う（2つ目以降の記事の内容を混ぜないこと）
+        - 対象範囲の本文が 500 文字以上あれば**取得成功**として扱い、2. と 3.（Wayback Machine フォールバック）はスキップして要約に進む
+        - それ以外（タイムアウト、500 文字未満）は失敗として扱い、3.（Wayback Machine フォールバック）も空シェルしか得られないため実行せず、直ちに 4. → 5. の順で処理する
+        - gatesnotes.com は既知スキップドメインリストには追加しない（上記 servo-fetch で取得できるため。スキップして Wayback に回しても空シェルしか得られない）
       - **HTTP 4xx / 5xx（402, 403, 404, 406, 429, 451 等すべて）/ paywall / 認証必須 / タイムアウト / SSL・TLS 接続エラー等で明示的に失敗した場合**は 3.（Wayback Machine フォールバック）に進む（WebFetch の 403 だけは、下記の curl 再試行を1回挟んでから進む）
         - ステータスコードが明示的に返った時点で「取得失敗」と確定させ、同じ URL へのリトライや別ツール（curl / servo-fetch）での再取得は行わず、直ちに 3. に進むこと（429 のようなレートリミットも、待機・リトライせずフォールバックする）。**唯一の例外は次の「WebFetch が HTTP 403 を返した場合の curl 再試行」**
         - **例外: WebFetch が HTTP 403 を返した場合に限り、3. に進む前にブラウザの User-Agent を付けた curl で同じ URL を1回だけ再取得する。** WebFetch 固有のリクエストだけを弾くサイトがあり、その場合は curl なら HTTP 200 で本文が返る（0xcc.io・nobelprize.org で実測済み）。対象は WebFetch の 403 のみで、403 以外のステータス・タイムアウト・TLS エラーや、上の個別手順の中で curl を使った結果の 403 には適用しない。待機やリトライの繰り返しはしない
