@@ -90,7 +90,7 @@ grep -n '^## ' /tmp/rss-list.txt               # ソースごとの開始行
 - 出力は1 item につき `- [M/D HH:MM JST] <title> | <link>` の1行と、description 先頭120文字の1行。link は切り詰めず全文を出力する。
 - 既定では JST 換算で72時間以内・1ソース最大15件（新しい順）に絞る。pubDate（RFC822 の `+0300`／`GMT` 等）と `dc:date`（ISO8601）はスクリプトが JST に換算済みなので、そのまま「日付の扱い」の判定と本文の M/D 表記に使ってよい。
   - ただし `[M/D HH:MM JST 未来日時?]` と注記された item は、公開時刻が実行時刻より先になっている（Jerusalem Post など、`GMT` 表記で現地時刻を入れているとみられるソース）。換算後の時刻は信用せず「過去24時間以内」として扱い、本文の M/D には換算後の日付ではなく**実行時点の JST の日付**を使う。SUMMARY にも該当ソースが列挙される。
-- 属性付き item・CDATA・二重エスケープ（LBCI の `&amp;#39;`）・description 内の HTML タグ（Ynet の画像マークアップ）もスクリプトが処理する。以下の各フィード節の注意点は、スクリプトの出力を読むときの背景情報として扱う。
+- 属性付き item・CDATA・二重エスケープ（`&amp;#39;`）・description 内の HTML タグ（Ynet の画像マークアップ）もスクリプトが処理する。以下の各フィード節の注意点は、スクリプトの出力を読むときの背景情報として扱う。
 - SUMMARY の「item 0 件」は取得失敗、「24時間以内の item なし」は「取得失敗時の対応」の鮮度チェック（新着なし）の候補として扱う。
 - `/tmp/rss-list.txt` は 36 ソース分で 100-150KB 程度になるため、**Read ツールで offset / limit を指定して分割して読む**。区切りは `grep -n '^## '` で得たソースの開始行に合わせ、**1回あたり limit 150 行以下**（数ソースずつ）にする。Al Jazeera Arabic・Sky News Arabia・RFI などはパーセントエンコードされた長い URL で1行が肥大化し、240〜250 行を超えると Read のトークン上限（25,000）を超えて失敗する。上限エラーが出たら limit を半分にして読み直す。この一覧ファイルに限り、後続の呼び出しで読んでよい。ファイルが見つからない場合は、取得ループと抽出を同じ1回の呼び出しで再実行する。
 - 4日以上前の重大ニュースの確認など、範囲外の item を見たい場合は `node scripts/extract-rss.mjs /tmp/rss/<ソース名>.xml --hours 0 --max 30` のようにソースを指定して実行する（`--desc 0` で description を省略、`--desc 400` 等で採用候補の description を長めに読める）。
@@ -124,7 +124,7 @@ grep -n '^## ' /tmp/rss-list.txt               # ソースごとの開始行
 | 25 | Africanews | アフリカ（汎アフリカ専門） | 英語 | https://www.africanews.com/feed/rss |
 | 26 | 聯合ニュース（北朝鮮セクション） | 韓国（通信社） | 英語 | https://en.yna.co.kr/RSS/nk.xml |
 | 27 | The Japan Times | 日本（主要英字紙） | 英語 | https://www.japantimes.co.jp/feed/ |
-| 28 | LBCI English | レバノン（民放TV） | 英語 | https://www.lbcgroup.tv/Rss/news/en |
+| 28 | An-Nahar（النهار） | レバノン（主要日刊紙） | アラビア語 | https://www.annahar.com/rss |
 | 29 | Deutsche Welle（World） | ドイツ（連邦政府出資の国際放送） | 英語 | https://rss.dw.com/rdf/rss-en-world |
 | 30 | RFI（Radio France Internationale） | フランス（公共国際放送） | フランス語 | https://www.rfi.fr/fr/rss |
 | 31 | Anadolu Agency（World） | トルコ（国営通信） | 英語 | https://www.aa.com.tr/en/rss/default?cat=world |
@@ -178,11 +178,12 @@ The Hindu のフィードは title / description / link / pubDate がすべて `
 両フィードとも title / description が `<![CDATA[...]]>` で包まれ、`pubDate` は `+0900` 表記である。The Hindu と同様に CDATA を外してから値を読むこと（`+0900` は JST と同じため換算は不要）。
 The Japan Times はスポーツ・文化・経済を含む総合フィードのため、安全保障・外交・地政学に関連する記事のみ拾うこと。
 
-## LBCI English（レバノン）フィードの扱い
+## An-Nahar（レバノン）フィードの扱い
 
-LBCI のフィードは title / description の一部が `&amp;#39;` のように二重エスケープされている。1回デコードしただけでは `&#39;` が残るため、**HTML エンティティのデコードを2回行ってから**読むこと（`&amp;#39;` → `&#39;` → `'`）。
-`link` には `?src=rss&amp;utm_campaign=...` のクエリ文字列が付くが、引用時は RSS の link をそのまま（`&amp;` は `&` にデコードして）使ってよい。
-`description` 冒頭は `Report by ..., English adaptation by ...` のような署名行のことがあるため、要約では署名部分を読み飛ばすこと。
+An-Nahar（النهار）はベイルートの主要日刊紙で、レバノン国内政治・ヒズボラ・イスラエルとの戦闘を中心に、アラブ・国際ニュースに加えてスポーツ・芸能・ライフスタイルも含む総合フィード（1回あたり約50件）である。安全保障・外交・地政学に関連する記事のみ拾うこと。`link` のパス（`/lebanon/`・`/arab-world/`・`/international/` 等）が分類の目安になる（`/sports/`・`/lifestyle/` は対象外）。
+`link` はアラビア語のスラッグがエンコードされずにそのまま入っているため、デコードやエンコード、書き換えをせずにそのまま引用する。
+`pubDate` は RFC822 ではなく ISO8601（例: `2026-12-26T23:05:00+02:00`）だが、`scripts/extract-rss.mjs` が JST に換算する。
+以前ソースにしていた LBCI English（`lbcgroup.tv`）は、2026-12 時点で GitHub Actions から HTTP 403 が続いているため除外した。
 
 ## Deutsche Welle（ドイツ）・RFI（フランス）フィードの扱い
 
@@ -308,7 +309,7 @@ src/content/reports/ ディレクトリ以下を再帰的に検索し、ファ�
 - アラブ側のソースは Al Jazeera Arabic（カタール）と The National / Sky News Arabia / Saudi Gazette（UAE・サウジ）を含む。湾岸域内でも対イラン・対カタールの立場が異なるため、同じ出来事について差異があれば「アラブ内でも報じ方が分かれている」対比材料として扱い、どちらか一方をアラブ全体の見解として扱わないこと。
 - 中国側のソースは国営メディア（中国新聞網・CGTN）と海外向けの BBC Chinese を含む。CGTN Opinion は論説であり報道記事ではないため、中国政府に近い立場の**主張・論調**として扱い、事実報道と混同しないこと。
 - アフリカ側のソースは AllAfrica（紛争・安全保障）と Africanews を含む。AllAfrica はアフリカ各国紙の記事を集約したフィードのため、description 冒頭の `[媒体名]`（例: `[Capital FM]`、`[Shabelle]`）で原典を確認し、出典は「AllAfrica 経由の〇〇紙」のように原典媒体名を明記すること。スーダン・サヘル・ソマリア・コンゴ東部などアフリカの紛争について、Al Jazeera・TASS/RIA・ウクライナ側報道など域外メディアの報じ方と対比する材料として使ってよい。
-- イスラエル・ヒズボラ間の戦闘やレバノン情勢では、LBCI English（レバノン）を当事国側の報道として扱い、イスラエル側（Ynet・Haaretz・Jerusalem Post）やアラブ・イラン側の報じ方と対比すること。
+- イスラエル・ヒズボラ間の戦闘やレバノン情勢では、An-Nahar（レバノン）を当事国側の報道として扱い、イスラエル側（Ynet・Haaretz・Jerusalem Post）やアラブ・イラン側の報じ方と対比すること。
 - イエメン情勢（フーシ派による対イスラエル・対サウジ攻撃、紅海の商船攻撃、タイズ等の国内戦線、サウジとの和平プロセスなど）では、26 September をイエメン当事国側（国際承認政府）の報道として扱い、イスラエル側・湾岸側・イラン側などの報じ方と対比すること。同紙はフーシ派と交戦する側の国防省系メディアでフーシ派を「テロ民兵」と呼称するため、イエメン全体の見解として扱わないこと。フーシ派自身の声明・主張は Al Jazeera Arabic・TASS・IRNA 等が引用した範囲でのみ紹介し、「〇〇が伝えたフーシ派の主張」と出典を明記すること。
 - 朝鮮半島・東アジアの事象では、聯合ニュース（韓国）と The Japan Times（日本）を当事国側の報道として扱い、中国国営メディア（中国新聞網・CGTN）や The Diplomat の報じ方と対比すること。
 - トルコが当事者・主要プレーヤーとなる事象（ガザ支援船団、シリア北部、コーカサス、NATO 内の独自外交、トルコ国内政治など）では、Anadolu Agency をトルコ政府に近い立場の報道として扱い、イスラエル側・アラブ側・欧州側などの報じ方と対比すること。Anadolu は国営通信のため、トルコ国内の野党・抗議運動などの報道では政府側の見解として扱い、トルコ国内の唯一の見解として扱わないこと。
