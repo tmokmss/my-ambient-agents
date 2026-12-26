@@ -244,6 +244,7 @@ curl -sS --max-time 20 "https://hacker-news.firebaseio.com/v0/item/<id>.json"
       - **代替URL のパスが `/@<ユーザー名>/<数字のみのID>` 形式（Mastodon/fediverse の投稿）だった場合は、WebFetch ではなく 1. と同じ `https://<ホスト名>/api/v1/statuses/<数字ID>` の curl 手順で本文を取得する**
       - **代替URL が GitHub リポジトリのトップページ相当の URL だった場合も、WebFetch ではなく 1. と同じ README 取得手順（GitHub API → raw.githubusercontent.com の curl）で本文を取得する**
       - **代替URL が theverge.com（サブドメイン含む）だった場合も、WebFetch ではなく 1. と同じ curl ＋ JSON-LD `articleBody` 抽出手順で本文を取得する**
+      - **URL は `<a href="...">` の `href` 属性値から抽出し、リンクの表示テキストは使わない。** HN は長い URL の表示テキストを末尾 `...` で省略する（例: 表示テキスト `https://www.nytimes.com/2026/09/26/science/motel-science-dis...` に対し、`href` には `.../motel-science-discovery.html?unlocked_article_code=...` の完全な URL が入っている。実測済み）ため、表示テキストやタグ除去後のテキストから拾うと URL が壊れる。`<a>` タグを伴わない生の URL 文字列のみ、テキストからの正規表現抽出で補う
       - URL抽出時は HTML エンティティをデコードする（例: `&#x2F;` → `/`、`&amp;` → `&`）
       - 複数ヒットした場合は最初に成功したものを採用する
       - 代替URL が SSL/TLS 証明書エラーで失敗した場合も、証明書検証を無効化して再試行することはせず、次の候補 URL に進む（候補が尽きたら 5. に進む）
